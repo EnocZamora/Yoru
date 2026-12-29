@@ -22,6 +22,16 @@ import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.util.Locale
 
+private data class EpisodeParseResult(
+    val episodes: List<Episode>,
+    val rawLinkCount: Int,
+)
+
+private data class AjaxEpisodeResult(
+    val episodes: List<Episode> = emptyList(),
+    val total: Int = 0,
+)
+
 class JkAnimeExtractor(override val source: Source) : SourceExtractor {
 
     override suspend fun search(query: String): List<SearchResult> = withContext(Dispatchers.IO) {
@@ -79,7 +89,15 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
     override suspend fun getMediaInfo(url: String): MediaInfo = withContext(Dispatchers.IO) {
         val html = HttpClient.fetchHtml(url, referer = source.baseUrl)
         try {
-            parseMediaInfo(html, url)
+            val doc = Jsoup.parse(html, url)
+            val episodeResult = parseEpisodes(doc, url, html)
+            val info = parseMediaInfo(doc, url, episodeResult.episodes)
+            Log.d(
+                TAG,
+                "getMediaInfo url=$url rawLinks=${episodeResult.rawLinkCount} " +
+                    "episodes=${info.episodes.size}",
+            )
+            info
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -440,9 +458,11 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         return merged
     }
 
-    private fun parseMediaInfo(html: String, pageUrl: String): MediaInfo {
-        val doc = Jsoup.parse(html, pageUrl)
-
+    private fun parseMediaInfo(
+        doc: Document,
+        pageUrl: String,
+        episodes: List<Episode>,
+    ): MediaInfo {
         val rawTitle = doc.selectFirst(".anime__details__title h3")
             ?.text()?.trim()?.takeIf { it.isNotEmpty() }
             ?: doc.selectFirst(".anime_info h3")
@@ -482,26 +502,61 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
             title = title,
             coverUrl = cover,
             synopsis = synopsis,
-            episodes = parseEpisodes(doc, pageUrl, html),
+            episodes = episodes,
         )
     }
 
-    private fun parseEpisodes(doc: Document, pageUrl: String, html: String): List<Episode> {
-        val selectors = listOf(
-            "div.anime__pagination a[href]",
-            "#episodesList a[href]",
-            ".episodes a[href]",
-            ".capitulos a[href]",
-            "#episodes-content a[href]",
-            "a[href*='/episodio/']",
-        )
+    private fun parseEpisodes(
+        doc: Document,
+        pageUrl: String,
+        html: String,
+    ): EpisodeParseResult {
+        val episodesByNumber = LinkedHashMap<Float, Episode>()
+        val episodesWithoutNumber = LinkedHashMap<String, Episode>()
+        val seenNumbers = HashSet<Float>()
+        val seenUrls = HashSet<String>()
+        var rawLinkCount = 0
+        var maxExposedEpisode = 0
 
-        val episodes = LinkedHashMap<String, Episode>()
+        fun addEpisode(episode: Episode): Boolean {
+            val number = episode.number
+            val url = episode.url
+            if (number != null && number in seenNumbers) return false
+            if (url.isNotEmpty() && url in seenUrls) return false
+            if (url.isNotEmpty()) seenUrls.add(url)
+            if (number != null) {
+                seenNumbers.add(number)
+                episodesByNumber.putIfAbsent(number, episode)
+            } else {
+                episodesWithoutNumber.putIfAbsent(url, episode)
+            }
+            return true
+        }
 
-        for (selector in selectors) {
-            for (anchor in doc.select(selector)) {
-                val href = absoluteHref(anchor.attr("href"), pageUrl) ?: continue
-                val text = anchor.text().trim()
+        fun collectDocument(sourceDoc: Document, baseUrl: String) {
+            maxExposedEpisode = maxOf(
+                maxExposedEpisode,
+                findPaginationRangeTotal(sourceDoc) ?: 0,
+            )
+            findLastEpisodeNumber(sourceDoc, baseUrl)?.let { last ->
+                if (last > 0f) {
+                    maxExposedEpisode = maxOf(maxExposedEpisode, last.toInt())
+                }
+            }
+
+            val episodeAnchors = LinkedHashSet<Element>()
+            for (selector in EPISODE_LINK_SELECTORS) {
+                episodeAnchors.addAll(sourceDoc.select(selector))
+            }
+            val rawAnchors = LinkedHashSet<Element>(episodeAnchors)
+            for (selector in LAST_EPISODE_LINK_SELECTORS) {
+                rawAnchors.addAll(sourceDoc.select(selector))
+            }
+            rawLinkCount += rawAnchors.size
+
+            for (anchor in episodeAnchors) {
+                val href = absoluteHref(anchor.attr("href"), baseUrl) ?: continue
+                val text = cleanEpisodeTitle(anchor.text())
                 val number = parseEpisodeNumber(text, href)
                 val looksLikeEpisode = number != null ||
                     text.contains("episodio", ignoreCase = true) ||
@@ -515,46 +570,102 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
                     else -> "Episodio"
                 }
 
-                episodes.putIfAbsent(
-                    href,
-                    Episode(title = title, url = href, number = number),
+                addEpisode(Episode(title = title, url = href, number = number))
+            }
+        }
+
+        collectDocument(doc, pageUrl)
+
+        val visited = HashSet<String>()
+        visited.add(pageUrl.substringBefore('#'))
+        val pending = ArrayList<String>()
+        pending.addAll(collectPaginationUrls(doc, pageUrl))
+        var pagesFetched = 0
+        while (pending.isNotEmpty() && pagesFetched < MAX_PAGINATION_PAGES) {
+            val nextUrl = pending.removeAt(0)
+            if (!visited.add(nextUrl.substringBefore('#'))) continue
+            pagesFetched++
+            try {
+                val pageHtml = HttpClient.fetchHtml(nextUrl, referer = pageUrl)
+                val pageDoc = Jsoup.parse(pageHtml, nextUrl)
+                collectDocument(pageDoc, nextUrl)
+                for (moreUrl in collectPaginationUrls(pageDoc, nextUrl)) {
+                    if (moreUrl.substringBefore('#') !in visited &&
+                        pending.size < MAX_PAGINATION_PAGES * 2
+                    ) {
+                        pending.add(moreUrl)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(
+                    TAG,
+                    "getMediaInfo: no se pudo leer paginación $nextUrl (${e.message})",
                 )
             }
         }
 
-        if (episodes.isNotEmpty()) {
-            return episodes.values.sortedWith(
-                compareBy<Episode> { it.number ?: Float.MAX_VALUE },
-            )
+        val ajaxResult = try {
+            fetchAjaxEpisodes(doc, pageUrl, html)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "getMediaInfo: fallo al obtener episodios AJAX (${e.message})")
+            AjaxEpisodeResult()
+        }
+        ajaxResult.episodes.forEach { addEpisode(it) }
+
+        val exposedTotal = listOf(
+            ajaxResult.total,
+            findTotalEpisodes(doc) ?: 0,
+            maxExposedEpisode,
+        ).maxOrNull() ?: 0
+        val targetTotal = exposedTotal.coerceIn(0, MAX_GENERATED_EPISODES)
+
+        if (targetTotal > 0) {
+            val baseUrl = episodeBaseUrl(pageUrl)
+            for (index in 1..targetTotal) {
+                val number = index.toFloat()
+                if (number in seenNumbers) continue
+                val url = "$baseUrl$index/"
+                if (url in seenUrls) continue
+                addEpisode(
+                    Episode(
+                        title = "Episodio $index",
+                        url = url,
+                        number = number,
+                    ),
+                )
+            }
         }
 
-        val ajaxEpisodes = fetchAjaxEpisodes(doc, pageUrl, html)
-        if (ajaxEpisodes.isNotEmpty()) return ajaxEpisodes
-
-        val total = findTotalEpisodes(doc) ?: return emptyList()
-        if (total <= 0) return emptyList()
-
-        val episodeBaseUrl = episodeBaseUrl(pageUrl)
-        return (1..total.coerceAtMost(MAX_GENERATED_EPISODES)).map { index ->
-            Episode(
-                title = "Episodio $index",
-                url = "$episodeBaseUrl$index/",
-                number = index.toFloat(),
+        val ordered = ArrayList<Episode>(episodesByNumber.size + episodesWithoutNumber.size)
+        episodesByNumber.entries.sortedBy { it.key }.forEach { ordered.add(it.value) }
+        episodesWithoutNumber.values
+            .sortedWith(
+                compareBy<Episode> { it.title.lowercase(Locale.ROOT) }
+                    .thenBy { it.url },
             )
-        }
+            .forEach { ordered.add(it) }
+
+        return EpisodeParseResult(
+            episodes = ordered,
+            rawLinkCount = rawLinkCount,
+        )
     }
 
     private fun fetchAjaxEpisodes(
         doc: Document,
         pageUrl: String,
         html: String,
-    ): List<Episode> {
-        val animeId = extractAnimeId(doc, html) ?: return emptyList()
-        val token = extractCsrfToken(doc) ?: return emptyList()
+    ): AjaxEpisodeResult {
+        val animeId = extractAnimeId(doc, html) ?: return AjaxEpisodeResult()
+        val token = extractCsrfToken(doc) ?: return AjaxEpisodeResult()
         val endpoint = pageUrl.toHttpUrlOrNull()
             ?.resolve("/ajax/episodes/$animeId/1")
             ?.toString()
-            ?: return emptyList()
+            ?: return AjaxEpisodeResult()
 
         val body = try {
             HttpClient.postForm(
@@ -566,14 +677,14 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "fetchAjaxEpisodes: fallo al cargar $endpoint (${e.message})")
-            return emptyList()
+            return AjaxEpisodeResult()
         }
 
-        val root = runCatching { JSONObject(body) }.getOrNull() ?: return emptyList()
-        val data = root.optJSONArray("data") ?: return emptyList()
-        val total = root.optInt("total", 0)
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return AjaxEpisodeResult()
+        val data = root.optJSONArray("data") ?: return AjaxEpisodeResult()
+        val total = root.optInt("total", 0).coerceAtLeast(0)
         val baseUrl = episodeBaseUrl(pageUrl)
-        val episodes = LinkedHashMap<Float, Episode>()
+        val episodes = ArrayList<Episode>(data.length())
 
         for (index in 0 until data.length()) {
             val item = data.optJSONObject(index) ?: continue
@@ -581,30 +692,106 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
                 .takeIf { it.isFinite() }
                 ?.toFloat()
                 ?: continue
+            if (number <= 0f) continue
             val numberText = formatEpisodeNumber(number)
-            episodes[number] = Episode(
-                title = "Episodio $numberText",
-                url = "$baseUrl$numberText/",
-                number = number,
+            episodes.add(
+                Episode(
+                    title = "Episodio $numberText",
+                    url = "$baseUrl$numberText/",
+                    number = number,
+                ),
             )
         }
 
-        val maxToGenerate = total.coerceAtMost(MAX_GENERATED_EPISODES)
-        if (maxToGenerate > 0) {
-            for (index in 1..maxToGenerate) {
-                val number = index.toFloat()
-                episodes.putIfAbsent(
-                    number,
-                    Episode(
-                        title = "Episodio $index",
-                        url = "$baseUrl$index/",
-                        number = number,
-                    ),
-                )
-            }
+        return AjaxEpisodeResult(episodes = episodes, total = total)
+    }
+
+    private fun collectPaginationUrls(doc: Document, baseUrl: String): List<String> {
+        val urls = LinkedHashSet<String>()
+        val baseWithoutFragment = baseUrl.substringBefore('#')
+        val baseParsed = baseUrl.toHttpUrlOrNull()
+
+        fun addCandidate(raw: String?) {
+            val value = raw?.trim().orEmpty()
+            if (value.isEmpty() || value.startsWith("#")) return
+            if (PURE_NUMBER_REGEX.matches(value)) return
+            val resolved = absoluteHref(value, baseUrl) ?: return
+            val clean = resolved.substringBefore('#')
+            if (clean.isEmpty() || clean == baseWithoutFragment) return
+            val parsed = clean.toHttpUrlOrNull() ?: return
+            if (baseParsed != null && parsed.host != baseParsed.host) return
+            urls.add(clean)
         }
 
-        return episodes.values.sortedBy { it.number ?: Float.MAX_VALUE }
+        for (selector in PAGINATION_LINK_SELECTORS) {
+            for (anchor in doc.select(selector)) {
+                addCandidate(anchor.attr("href"))
+            }
+        }
+        for (option in doc.select(PAGINATION_OPTION_SELECTORS)) {
+            for (attribute in PAGINATION_URL_ATTRIBUTES) {
+                val value = option.attr(attribute).trim()
+                if (value.startsWith("http://", ignoreCase = true) ||
+                    value.startsWith("https://", ignoreCase = true) ||
+                    value.startsWith("/") ||
+                    value.startsWith("?")
+                ) {
+                    addCandidate(value)
+                }
+            }
+        }
+        return urls.toList()
+    }
+
+    private fun findPaginationRangeTotal(doc: Document): Int? {
+        var maxEnd: Int? = null
+        val elements = doc.select(PAGINATION_RANGE_SELECTORS)
+        for (element in elements) {
+            val rangeCandidates = listOf(
+                element.text(),
+                element.attr("value"),
+                element.attr("data-range"),
+                element.attr("data-episode-range"),
+                element.attr("data-episodes-range"),
+            )
+            for (raw in rangeCandidates) {
+                for (match in EPISODE_RANGE_REGEX.findAll(raw)) {
+                    val start = match.groupValues[1].toIntOrNull() ?: continue
+                    val end = match.groupValues[2].toIntOrNull() ?: continue
+                    if (end >= start && end > 0) {
+                        maxEnd = maxOf(maxEnd ?: 0, end)
+                    }
+                }
+            }
+            for (attribute in PAGINATION_TOTAL_ATTRIBUTES) {
+                val value = element.attr(attribute).trim().toIntOrNull() ?: continue
+                if (value > 0) {
+                    maxEnd = maxOf(maxEnd ?: 0, value)
+                }
+            }
+        }
+        return maxEnd
+    }
+
+    private fun findLastEpisodeNumber(doc: Document, pageUrl: String): Float? {
+        val numbers = ArrayList<Float>()
+        for (selector in LAST_EPISODE_LINK_SELECTORS) {
+            for (anchor in doc.select(selector)) {
+                val href = absoluteHref(anchor.attr("href"), pageUrl) ?: continue
+                val text = cleanEpisodeTitle(anchor.text())
+                val number = parseEpisodeNumber(text, href)
+                if (number != null && number > 0f) numbers.add(number)
+            }
+        }
+        val lastText = doc.select(LAST_EPISODE_TEXT_SELECTORS)
+            .joinToString(" ") { it.text() }
+        LAST_EPISODE_TEXT_REGEX.find(lastText)
+            ?.groupValues
+            ?.get(1)
+            ?.toFloatOrNull()
+            ?.takeIf { it > 0f }
+            ?.let { numbers.add(it) }
+        return numbers.maxOrNull()
     }
 
     private fun extractAnimeId(doc: Document, html: String): String? {
@@ -634,21 +821,49 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         val relevantText = doc
             .select(
                 ".anime__details__widget, .anime__details__text, " +
-                    ".anime__details__content, .anime_data",
+                    ".anime__details__content, .anime_data, .anime_info",
             )
             .joinToString(" ") { it.text() }
             .ifBlank { doc.text() }
 
+        var maxTotal: Int? = null
         for (pattern in TOTAL_EPISODES_PATTERNS) {
-            val value = pattern.find(relevantText)?.groupValues?.get(1)?.toIntOrNull()
-            if (value != null) return value
+            for (match in pattern.findAll(relevantText)) {
+                val raw = if (match.groupValues.size > 2) {
+                    match.groupValues[2]
+                } else {
+                    match.groupValues[1]
+                }
+                val value = raw.toIntOrNull() ?: continue
+                if (value <= 0) continue
+                maxTotal = maxOf(maxTotal ?: 0, value)
+            }
         }
-        return null
+        return maxTotal
+    }
+
+    private fun cleanEpisodeTitle(raw: String): String {
+        var value = raw.replace(WHITESPACE_REGEX, " ").trim()
+        while (value.isNotEmpty()) {
+            val cleaned = EPISODE_SUFFIX_REGEX.replace(value, "").trim()
+            if (cleaned == value) break
+            value = cleaned
+        }
+        return value
     }
 
     private fun parseEpisodeNumber(text: String, href: String): Float? {
-        NUMBER_REGEX.find(text)?.groupValues?.get(1)?.toFloatOrNull()?.let { return it }
-        val lastSegment = href.trimEnd('/').substringAfterLast('/')
+        val lastSegment = href.trimEnd('/')
+            .substringAfterLast('/')
+            .substringBefore('?')
+            .substringBefore('#')
+        NUMERIC_TEXT_REGEX.find(lastSegment)?.value?.toFloatOrNull()?.let { return it }
+        EPISODE_NUMBER_HINT_REGEX.find(text)?.groupValues?.get(1)?.toFloatOrNull()?.let { return it }
+        TRAILING_NUMBER_REGEX.find(text)?.groupValues?.get(1)?.toFloatOrNull()?.let { return it }
+        NUMBER_REGEX.findAll(text)
+            .mapNotNull { it.groupValues[1].toFloatOrNull() }
+            .lastOrNull()
+            ?.let { return it }
         return NUMBER_REGEX.find(lastSegment)?.groupValues?.get(1)?.toFloatOrNull()
     }
 
@@ -810,9 +1025,56 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         const val TAG = "JkAnimeExtractor"
         const val PLACEHOLDER_QUERY = "{query}"
         const val MAX_GENERATED_EPISODES = 2000
+        const val MAX_PAGINATION_PAGES = 10
         const val MAX_CATALOG_RESULTS = 60
         const val MAX_RESULT_GENRES = 8
         const val CATALOG_ALL_ID = "all"
+
+        val EPISODE_LINK_SELECTORS = listOf(
+            "#episodes-content a[href]",
+            ".epcontent a[href]",
+            "#episodesList a[href]",
+            ".episodes-list a[href]",
+            ".episodes a[href]",
+            ".capitulos .cap-post a[href]",
+            "a[href*='/episodio/']",
+        )
+
+        val LAST_EPISODE_LINK_SELECTORS = listOf(
+            "#uep[href]",
+            "#ultimo-episodio a[href]",
+            ".ultimo-episodio a[href]",
+        )
+
+        const val LAST_EPISODE_TEXT_SELECTORS =
+            "#proxep, #ultimo-episodio, .ultimo-episodio"
+
+        val PAGINATION_LINK_SELECTORS = listOf(
+            ".anime__pagination a[href]",
+            ".episodes-pagination a[href]",
+            ".episode-pagination a[href]",
+            ".capitulos .pagination a[href]",
+        )
+
+        const val PAGINATION_OPTION_SELECTORS =
+            ".anime__pagination option, .episodes-pagination option, " +
+                ".episode-pagination option"
+
+        const val PAGINATION_RANGE_SELECTORS =
+            ".anime__pagination option, .episodes-pagination option, " +
+                ".episode-pagination option, .episode-range, .rango-episodios, " +
+                "[data-episode-range], [data-episodes-range], [data-range], " +
+                "[data-total-episodes], [data-last-episode]"
+
+        val PAGINATION_URL_ATTRIBUTES = listOf("value", "data-url", "data-href")
+
+        val PAGINATION_TOTAL_ATTRIBUTES = listOf(
+            "data-total-episodes",
+            "data-last-episode",
+            "data-total",
+            "data-end",
+            "data-last",
+        )
 
         val CATALOG_PRIORITY = listOf(
             "genero:accion",
@@ -845,12 +1107,23 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
 
         val WHITESPACE_REGEX = Regex("""\s+""")
         val NUMERIC_TEXT_REGEX = Regex("""^\d+(?:\.\d+)?$""")
+        val PURE_NUMBER_REGEX = Regex("""^\d+$""")
         val NUMBER_REGEX = Regex("""(\d+(?:\.\d+)?)""")
+        val EPISODE_NUMBER_HINT_REGEX =
+            Regex("""(?i)(?:episodio|cap[ií]tulo|ep\.?)\s*(\d+(?:\.\d+)?)""")
+        val TRAILING_NUMBER_REGEX = Regex("""(\d+(?:\.\d+)?)\s*$""")
+        val EPISODE_RANGE_REGEX =
+            Regex("""(?i)(\d{1,4})\s*(?:-|–|—|a)\s*(\d{1,4})""")
+        val EPISODE_SUFFIX_REGEX =
+            Regex("""(?i)(?:\s*[-–—|:·•]\s*|\s+)(?:nuevo|nueva|new)\s*$""")
+        val LAST_EPISODE_TEXT_REGEX =
+            Regex("""(?i)[uú]ltimo\s+episodio\s*:?\s*[^0-9]{0,30}?(\d{1,4}(?:\.\d+)?)""")
         val AJAX_EPISODES_REGEX = Regex("""/ajax/episodes/(\d+)/""")
         val CSS_URL_REGEX = Regex("""url\(\s*['"]?([^'")]+)['"]?\s*\)""", RegexOption.IGNORE_CASE)
         val URL_REGEX = Regex("""https?://[^\s"'<>\\]+""")
 
         val TOTAL_EPISODES_PATTERNS = listOf(
+            Regex("""(?i)episodios?\s*:?\s*(\d{1,4})\s*(?:-|–|—|a)\s*(\d{1,4})"""),
             Regex("""(?i)episodios?\s*:?\s*(\d{1,4})"""),
             Regex("""(?i)(\d{1,4})\s*episodios?\b"""),
         )
