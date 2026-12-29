@@ -32,6 +32,13 @@
     <string name="unknown_error">error desconocido</string>
     <string name="suggestion_recent">Reciente</string>
     <string name="suggestion_library">Biblioteca</string>
+    <string name="catalog_section">Catálogo</string>
+    <string name="catalog_all">Todo</string>
+    <string name="catalog_unavailable">Catálogo no disponible en esta fuente. Busca por título.</string>
+    <string name="catalog_empty">Sin resultados en esta categoría.</string>
+    <string name="catalog_results_header">Catálogo · %1$s</string>
+    <string name="search_results_header">Resultados de búsqueda</string>
+    <string name="genre_more">+%1$d</string>
 
     <string name="back">Volver</string>
     <string name="episodes">EPISODIOS</string>

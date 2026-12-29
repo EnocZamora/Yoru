@@ -8,6 +8,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
@@ -16,11 +18,13 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.zeki.yoru.R
+import com.zeki.yoru.core.CatalogCategory
 import com.zeki.yoru.core.CoverLoader
 import com.zeki.yoru.core.LibraryStorage
 import com.zeki.yoru.core.SearchHistoryStorage
 import com.zeki.yoru.core.SearchResult
 import com.zeki.yoru.core.Source
+import com.zeki.yoru.core.SourceExtractor
 import com.zeki.yoru.databinding.ActivitySearchBinding
 import com.zeki.yoru.databinding.ItemSearchResultBinding
 import com.zeki.yoru.databinding.ItemSuggestionBinding
@@ -38,13 +42,16 @@ class SearchActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySearchBinding
     private lateinit var source: Source
-    private lateinit var extractor: JkAnimeExtractor
+    private lateinit var extractor: SourceExtractor
     private lateinit var adapter: SearchResultAdapter
     private lateinit var suggestionsAdapter: SuggestionAdapter
     private lateinit var library: LibraryStorage
     private lateinit var searchHistory: SearchHistoryStorage
     private var searchJob: Job? = null
     private var suggestionsJob: Job? = null
+    private var catalogJob: Job? = null
+    private var selectedCategory: CatalogCategory? = null
+    private val categoryChips = mutableListOf<Pair<TextView, CatalogCategory>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -103,11 +110,144 @@ class SearchActivity : AppCompatActivity() {
         binding.searchInput.doAfterTextChanged { editable ->
             scheduleSuggestions(editable?.toString().orEmpty())
         }
+
+        loadInitialCatalog()
     }
 
     override fun onDestroy() {
+        catalogJob?.cancel()
+        searchJob?.cancel()
         suggestionsJob?.cancel()
         super.onDestroy()
+    }
+
+    private fun loadInitialCatalog() {
+        catalogJob?.cancel()
+        showLoading()
+        catalogJob = lifecycleScope.launch {
+            try {
+                val categories = withContext(Dispatchers.IO) {
+                    extractor.getCatalogCategories()
+                }
+                if (categories.isEmpty()) {
+                    showCatalogUnavailable()
+                    return@launch
+                }
+                renderCatalogChips(categories)
+                val initial = categories.first()
+                selectedCategory = initial
+                updateChipSelection()
+                binding.resultsHeader.text = getString(
+                    R.string.catalog_results_header,
+                    initial.name,
+                )
+                binding.resultsHeader.fadeIn()
+                val results = withContext(Dispatchers.IO) {
+                    extractor.getCatalog(initial)
+                }
+                applyResults(results, getString(R.string.catalog_empty))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                showCatalogUnavailable()
+            } finally {
+                if (isActive) hideLoading()
+            }
+        }
+    }
+
+    private fun renderCatalogChips(categories: List<CatalogCategory>) {
+        binding.catalogChips.removeAllViews()
+        categoryChips.clear()
+        for (category in categories) {
+            val chip = layoutInflater.inflate(
+                R.layout.item_catalog_chip,
+                binding.catalogChips,
+                false,
+            ) as TextView
+            chip.text = category.name
+            chip.isSelected = false
+            chip.setOnClickListener { onCategorySelected(category) }
+            binding.catalogChips.addView(chip)
+            categoryChips.add(chip to category)
+        }
+        binding.catalogSection.fadeIn()
+    }
+
+    private fun showCatalogUnavailable() {
+        binding.catalogSection.fadeOut()
+        binding.resultsHeader.fadeOut()
+        selectedCategory = null
+        updateChipSelection()
+        adapter.submitList(emptyList())
+        binding.errorText.fadeOut()
+        binding.emptyText.text = getString(R.string.catalog_unavailable)
+        binding.emptyText.fadeIn()
+    }
+
+    private fun onCategorySelected(category: CatalogCategory) {
+        selectedCategory = category
+        updateChipSelection()
+        hideSuggestions()
+        hideKeyboard()
+        binding.searchInput.error = null
+        loadCatalog(category)
+    }
+
+    private fun loadCatalog(category: CatalogCategory) {
+        searchJob?.cancel()
+        catalogJob?.cancel()
+        adapter.submitList(emptyList())
+        binding.errorText.fadeOut()
+        binding.emptyText.fadeOut()
+        binding.resultsHeader.text = getString(R.string.catalog_results_header, category.name)
+        binding.resultsHeader.fadeIn()
+        showLoading()
+        catalogJob = lifecycleScope.launch {
+            try {
+                val results = withContext(Dispatchers.IO) {
+                    extractor.getCatalog(category)
+                }
+                applyResults(results, getString(R.string.catalog_empty))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                applyResults(emptyList(), getString(R.string.catalog_empty))
+            } finally {
+                if (isActive) hideLoading()
+            }
+        }
+    }
+
+    private fun updateChipSelection() {
+        val selected = selectedCategory
+        for ((chip, category) in categoryChips) {
+            chip.isSelected = selected?.id == category.id
+        }
+    }
+
+    private fun applyResults(results: List<SearchResult>, emptyMessage: String) {
+        adapter.submitList(results)
+        if (results.isEmpty()) {
+            binding.emptyText.text = emptyMessage
+            binding.emptyText.fadeIn()
+        } else {
+            binding.emptyText.fadeOut()
+        }
+    }
+
+    private fun showLoading() {
+        binding.progressBar.fadeToggle(true, keepSpace = true)
+    }
+
+    private fun hideLoading() {
+        binding.progressBar.fadeToggle(false, keepSpace = true)
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(binding.searchInput.windowToken, 0)
+        binding.searchInput.clearFocus()
     }
 
     private fun scheduleSuggestions(rawQuery: String) {
@@ -189,23 +329,25 @@ class SearchActivity : AppCompatActivity() {
             return
         }
         binding.searchInput.error = null
+        hideKeyboard()
         searchHistory.addQuery(query)
 
+        catalogJob?.cancel()
+        catalogJob = null
+        selectedCategory = null
+        updateChipSelection()
         searchJob?.cancel()
         adapter.submitList(emptyList())
         binding.errorText.fadeOut()
         binding.emptyText.fadeOut()
-        binding.progressBar.fadeToggle(true, keepSpace = true)
+        binding.resultsHeader.text = getString(R.string.search_results_header)
+        binding.resultsHeader.fadeIn()
+        showLoading()
 
         searchJob = lifecycleScope.launch {
             try {
                 val results = extractor.search(query)
-                adapter.submitList(results)
-                if (results.isEmpty()) {
-                    binding.emptyText.fadeIn()
-                } else {
-                    binding.emptyText.fadeOut()
-                }
+                applyResults(results, getString(R.string.no_results))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -213,9 +355,7 @@ class SearchActivity : AppCompatActivity() {
                 binding.errorText.text = getString(R.string.error_search, errorMessage(e))
                 binding.errorText.fadeIn()
             } finally {
-                if (isActive) {
-                    binding.progressBar.fadeToggle(false, keepSpace = true)
-                }
+                if (isActive) hideLoading()
             }
         }
     }
@@ -264,6 +404,8 @@ class SearchActivity : AppCompatActivity() {
             }
     }
 }
+
+private const val MAX_VISIBLE_RESULT_GENRES = 4
 
 private data class SearchSuggestion(
     val text: String,
@@ -350,6 +492,19 @@ private class SearchResultAdapter(
         ) {
             binding.resultTitle.text = result.title
             binding.resultSource.text = result.sourceName
+            if (result.genres.isEmpty()) {
+                binding.resultGenres.visibility = View.GONE
+            } else {
+                val visibleGenres = result.genres.take(MAX_VISIBLE_RESULT_GENRES)
+                val extraCount = result.genres.size - visibleGenres.size
+                val extraText = if (extraCount > 0) {
+                    " " + binding.root.context.getString(R.string.genre_more, extraCount)
+                } else {
+                    ""
+                }
+                binding.resultGenres.text = visibleGenres.joinToString(" · ") + extraText
+                binding.resultGenres.visibility = View.VISIBLE
+            }
             CoverLoader.load(
                 context = binding.root.context,
                 imageView = binding.resultCover,

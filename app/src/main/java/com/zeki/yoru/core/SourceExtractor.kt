@@ -5,6 +5,12 @@ interface SourceExtractor {
 
     suspend fun search(query: String): List<SearchResult>
 
+    /** Categorías/géneros expuestos por la fuente. Vacío si no soporta catálogo. */
+    suspend fun getCatalogCategories(): List<CatalogCategory> = emptyList()
+
+    /** Listado de una categoría del catálogo. Vacío si no está disponible. */
+    suspend fun getCatalog(category: CatalogCategory): List<SearchResult> = emptyList()
+
     suspend fun getMediaInfo(url: String): MediaInfo
 
     suspend fun getVideoServers(episodeUrl: String): List<VideoServer>

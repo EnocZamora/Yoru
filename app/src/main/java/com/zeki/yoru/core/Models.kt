@@ -13,6 +13,14 @@ data class SearchResult(
     val url: String,
     val coverUrl: String? = null,
     val sourceName: String,
+    val genres: List<String> = emptyList(),
+)
+
+data class CatalogCategory(
+    val id: String,
+    val name: String,
+    val url: String,
+    val isGenre: Boolean = false,
 )
 
 data class Episode(

@@ -2,6 +2,7 @@ package com.zeki.yoru.extractors
 
 import android.net.Uri
 import android.util.Log
+import com.zeki.yoru.core.CatalogCategory
 import com.zeki.yoru.core.Episode
 import com.zeki.yoru.core.HttpClient
 import com.zeki.yoru.core.MediaInfo
@@ -10,11 +11,15 @@ import com.zeki.yoru.core.Source
 import com.zeki.yoru.core.SourceExtractor
 import com.zeki.yoru.core.VideoServer
 import com.zeki.yoru.core.VideoSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONArray
+import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 import java.util.Locale
 
 class JkAnimeExtractor(override val source: Source) : SourceExtractor {
@@ -33,6 +38,43 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         val html = HttpClient.fetchHtml(url, referer = source.baseUrl)
         runCatching { parseSearch(html, url) }.getOrDefault(emptyList())
     }
+
+    override suspend fun getCatalogCategories(): List<CatalogCategory> =
+        withContext(Dispatchers.IO) {
+            val directoryUrl = directoryUrl()
+            try {
+                val html = HttpClient.fetchHtml(directoryUrl, referer = source.baseUrl)
+                runCatching { parseCatalogCategories(html, directoryUrl) }
+                    .getOrElse {
+                        Log.w(TAG, "getCatalogCategories: no se pudo parsear $directoryUrl (${it.message})")
+                        emptyList()
+                    }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "getCatalogCategories: fallo al cargar $directoryUrl (${e.message})")
+                emptyList()
+            }
+        }
+
+    override suspend fun getCatalog(category: CatalogCategory): List<SearchResult> =
+        withContext(Dispatchers.IO) {
+            val url = category.url.trim()
+            if (url.isEmpty() || url.toHttpUrlOrNull() == null) return@withContext emptyList()
+            try {
+                val html = HttpClient.fetchHtml(url, referer = source.baseUrl)
+                runCatching { parseCatalog(html, url, category) }
+                    .getOrElse {
+                        Log.w(TAG, "getCatalog: no se pudo parsear ${category.id} en $url (${it.message})")
+                        emptyList()
+                    }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "getCatalog: fallo al cargar ${category.id} en $url (${e.message})")
+                emptyList()
+            }
+        }
 
     override suspend fun getMediaInfo(url: String): MediaInfo = withContext(Dispatchers.IO) {
         val html = HttpClient.fetchHtml(url, referer = source.baseUrl)
@@ -81,10 +123,135 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         }
     }
 
-    private fun parseSearch(html: String, pageUrl: String): List<SearchResult> {
-        val doc = Jsoup.parse(html, pageUrl)
-        val results = mutableListOf<SearchResult>()
+    private fun parseSearch(html: String, pageUrl: String): List<SearchResult> =
+        parseResults(html, pageUrl, emptyList())
 
+    private fun parseCatalog(
+        html: String,
+        pageUrl: String,
+        category: CatalogCategory,
+    ): List<SearchResult> {
+        val defaultGenres = if (category.isGenre) listOf(category.name) else emptyList()
+        return parseResults(html, pageUrl, defaultGenres).take(MAX_CATALOG_RESULTS)
+    }
+
+    private fun parseCatalogCategories(
+        html: String,
+        directoryUrl: String,
+    ): List<CatalogCategory> {
+        val doc = Jsoup.parse(html, directoryUrl)
+        val found = ArrayList<CatalogCategory>()
+        val seenIds = HashSet<String>()
+
+        fun addOption(param: String, rawValue: String, rawLabel: String, isGenre: Boolean) {
+            val value = rawValue.trim()
+            val lower = value.lowercase(Locale.ROOT)
+            if (value.isEmpty() || lower.startsWith("sin ")) return
+            val id = "$param:$value"
+            if (!seenIds.add(id)) return
+            val url = catalogUrl(directoryUrl, param, value) ?: return
+            val name = formatCatalogLabel(rawLabel, value)
+            if (name.isBlank()) return
+            found.add(
+                CatalogCategory(id = id, name = name, url = url, isGenre = isGenre),
+            )
+        }
+
+        for (option in doc.select("select[name=genero] option[value]")) {
+            addOption("genero", option.attr("value"), option.text(), isGenre = true)
+        }
+        for (option in doc.select("select[name=tipo] option[value]")) {
+            addOption("tipo", option.attr("value"), option.text(), isGenre = false)
+        }
+        for (option in doc.select("select[name=categoria] option[value]")) {
+            addOption("categoria", option.attr("value"), option.text(), isGenre = false)
+        }
+
+        if (found.isEmpty()) {
+            for (anchor in doc.select("a[href*='genero='], a[href*='/genero/']")) {
+                val href = absolutize(directoryUrl, anchor.attr("href")) ?: continue
+                val httpUrl = href.toHttpUrlOrNull() ?: continue
+                val queryValue = httpUrl.queryParameter("genero")
+                val pathValue = if (queryValue == null) {
+                    httpUrl.pathSegments.lastOrNull {
+                        it.isNotBlank() && !it.equals("genero", ignoreCase = true)
+                    }
+                } else {
+                    null
+                }
+                val value = (queryValue ?: pathValue ?: "").trim()
+                if (value.isEmpty()) continue
+                val id = "genero:$value"
+                if (!seenIds.add(id)) continue
+                val url = if (queryValue != null) {
+                    catalogUrl(directoryUrl, "genero", value)
+                } else {
+                    href
+                }
+                if (url == null || url.isBlank()) continue
+                val label = anchor.text().trim().ifBlank { value }
+                found.add(
+                    CatalogCategory(
+                        id = id,
+                        name = formatCatalogLabel(label, value),
+                        url = url,
+                        isGenre = true,
+                    ),
+                )
+            }
+        }
+
+        if (found.isEmpty()) return emptyList()
+        found.sortBy { category ->
+            CATALOG_PRIORITY.indexOf(category.id)
+                .let { if (it >= 0) it else CATALOG_PRIORITY.size }
+        }
+        val all = CatalogCategory(
+            id = CATALOG_ALL_ID,
+            name = "Todo",
+            url = directoryUrl,
+            isGenre = false,
+        )
+        return listOf(all) + found
+    }
+
+    private fun formatCatalogLabel(rawLabel: String, value: String): String {
+        val cleaned = rawLabel.trim().replace(WHITESPACE_REGEX, " ")
+        if (cleaned.isNotEmpty()) {
+            return CATALOG_LABEL_OVERRIDES[value.lowercase(Locale.ROOT)] ?: cleaned
+        }
+        val fallback = value.replace('-', ' ').trim()
+        if (fallback.isEmpty()) return ""
+        return fallback.replaceFirstChar { char ->
+            if (char.isLowerCase()) char.titlecase(Locale.ROOT) else char.toString()
+        }
+    }
+
+    private fun catalogUrl(directoryUrl: String, param: String, value: String): String? =
+        directoryUrl.toHttpUrlOrNull()
+            ?.newBuilder()
+            ?.setQueryParameter(param, value)
+            ?.build()
+            ?.toString()
+
+    private fun parseResults(
+        html: String,
+        pageUrl: String,
+        defaultGenres: List<String>,
+    ): List<SearchResult> {
+        val doc = Jsoup.parse(html, pageUrl)
+        val results = LinkedHashMap<String, SearchResult>()
+        parseDomResults(doc, pageUrl, defaultGenres, results)
+        parseEmbeddedCatalogResults(doc, pageUrl, defaultGenres, results)
+        return results.values.toList()
+    }
+
+    private fun parseDomResults(
+        doc: Document,
+        pageUrl: String,
+        defaultGenres: List<String>,
+        target: MutableMap<String, SearchResult>,
+    ) {
         for (block in doc.select("div.anime__item")) {
             val link = block.selectFirst(".anime__item__text h5 a")
                 ?: block.selectFirst(".anime__item__text a")
@@ -105,17 +272,153 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
                 absolutize(pageUrl, it.attr("src"))
             }
 
-            results.add(
+            val genres = mergeGenres(defaultGenres, parseCardGenres(block))
+            target.putIfAbsent(
+                href,
                 SearchResult(
                     title = title,
                     url = href,
                     coverUrl = cover,
                     sourceName = source.name,
+                    genres = genres,
                 ),
             )
         }
+    }
 
-        return results.distinctBy { it.url }
+    private fun parseEmbeddedCatalogResults(
+        doc: Document,
+        pageUrl: String,
+        defaultGenres: List<String>,
+        target: MutableMap<String, SearchResult>,
+    ) {
+        for (script in doc.select("script")) {
+            val json = extractEmbeddedAnimesJson(script.data()) ?: continue
+            val root = runCatching { JSONObject(json) }.getOrNull() ?: continue
+            val items = root.optJSONArray("data") ?: continue
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val rawUrl = jsonString(item, "url").ifBlank { jsonString(item, "slug") }
+                if (rawUrl.isEmpty()) continue
+                val href = absolutize(pageUrl, rawUrl) ?: continue
+                val rawTitle = jsonString(item, "title").ifBlank {
+                    jsonString(item, "short_title")
+                }
+                if (rawTitle.isEmpty()) continue
+                val rawImage = jsonString(item, "image").ifBlank {
+                    jsonString(item, "image_url")
+                }
+                val cover = if (rawImage.isEmpty()) {
+                    null
+                } else {
+                    absolutize(pageUrl, rawImage)
+                }
+                val genres = mergeGenres(defaultGenres, parseJsonGenres(item))
+                target.putIfAbsent(
+                    href,
+                    SearchResult(
+                        title = cleanTitle(rawTitle).ifBlank { rawTitle },
+                        url = href,
+                        coverUrl = cover,
+                        sourceName = source.name,
+                        genres = genres,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun extractEmbeddedAnimesJson(script: String): String? {
+        val markerIndex = script.indexOf("var animes")
+        if (markerIndex < 0) return null
+        val equalsIndex = script.indexOf('=', markerIndex)
+        if (equalsIndex < 0) return null
+        val start = script.indexOf('{', equalsIndex)
+        if (start < 0) return null
+
+        var depth = 0
+        var inString = false
+        var escaping = false
+        for (index in start until script.length) {
+            val char = script[index]
+            if (inString) {
+                when {
+                    escaping -> escaping = false
+                    char == '\\' -> escaping = true
+                    char == '"' -> inString = false
+                }
+                continue
+            }
+            when (char) {
+                '"' -> inString = true
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return script.substring(start, index + 1)
+                }
+            }
+        }
+        return null
+    }
+
+    private fun parseJsonGenres(item: JSONObject): List<String> {
+        val genres = ArrayList<String>()
+        for (key in JSON_GENRE_KEYS) {
+            when (val value = item.opt(key)) {
+                is JSONArray -> {
+                    for (index in 0 until value.length()) {
+                        val raw = value.optString(index).trim()
+                        if (raw.isNotEmpty()) genres.add(raw)
+                    }
+                }
+                is String -> {
+                    value.split(',', '|', '/')
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .forEach { genres.add(it) }
+                }
+            }
+        }
+        return genres
+    }
+
+    private fun jsonString(obj: JSONObject, key: String): String =
+        if (obj.isNull(key)) "" else obj.optString(key, "").trim()
+
+    private fun parseCardGenres(block: Element): List<String> {
+        val genres = ArrayList<String>()
+        for (selector in CARD_GENRE_SELECTORS) {
+            for (element in block.select(selector)) {
+                val text = element.text().trim()
+                if (text.isNotEmpty()) genres.add(text)
+            }
+        }
+        for (element in block.select("[data-genres], [data-generos]")) {
+            for (attribute in listOf("data-genres", "data-generos")) {
+                val raw = element.attr(attribute)
+                if (raw.isBlank()) continue
+                raw.split(',', '|', '/')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .forEach { genres.add(it) }
+            }
+        }
+        return genres
+    }
+
+    private fun mergeGenres(
+        defaultGenres: List<String>,
+        extra: List<String>,
+    ): List<String> {
+        val merged = ArrayList<String>()
+        val seen = HashSet<String>()
+        for (raw in defaultGenres + extra) {
+            val value = raw.trim()
+            if (value.isEmpty() || !seen.add(value.lowercase(Locale.ROOT))) continue
+            merged.add(value)
+            if (merged.size >= MAX_RESULT_GENRES) break
+        }
+        return merged
     }
 
     private fun parseMediaInfo(html: String, pageUrl: String): MediaInfo {
@@ -374,6 +677,10 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         return source.baseUrl.trimEnd('/') + "/" + value.trimStart('/')
     }
 
+    private fun directoryUrl(): String =
+        source.baseUrl.toHttpUrlOrNull()?.resolve("/directorio")?.toString()
+            ?: resolveUrl("/directorio")
+
     private fun formatEpisodeNumber(number: Float): String =
         if (number % 1f == 0f) number.toInt().toString() else number.toString()
 
@@ -381,7 +688,40 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         const val TAG = "JkAnimeExtractor"
         const val PLACEHOLDER_QUERY = "{query}"
         const val MAX_GENERATED_EPISODES = 2000
+        const val MAX_CATALOG_RESULTS = 60
+        const val MAX_RESULT_GENRES = 8
+        const val CATALOG_ALL_ID = "all"
 
+        val CATALOG_PRIORITY = listOf(
+            "genero:accion",
+            "genero:drama",
+            "genero:romance",
+            "tipo:peliculas",
+            "genero:hentai",
+        )
+
+        val CATALOG_LABEL_OVERRIDES = mapOf(
+            "accion" to "Acción",
+            "peliculas" to "Películas",
+            "fantasia" to "Fantasía",
+            "musica" to "Música",
+            "psicologico" to "Psicológico",
+            "historico" to "Histórico",
+        )
+
+        val JSON_GENRE_KEYS = listOf("genres", "generos", "genero")
+
+        val CARD_GENRE_SELECTORS = listOf(
+            "a[href*='/genero/']",
+            "a[href*='genero=']",
+            "a[href*='/categoria/']",
+            ".genres a",
+            ".generos a",
+            ".genre a",
+            ".genero a",
+        )
+
+        val WHITESPACE_REGEX = Regex("""\s+""")
         val NUMERIC_TEXT_REGEX = Regex("""^\d+(?:\.\d+)?$""")
         val NUMBER_REGEX = Regex("""(\d+(?:\.\d+)?)""")
         val CSS_URL_REGEX = Regex("""url\(\s*['"]?([^'")]+)['"]?\s*\)""", RegexOption.IGNORE_CASE)

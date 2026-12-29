@@ -56,6 +56,23 @@
                 android:maxLines="1"
                 android:textColor="@color/yoru_text_secondary"
                 android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/resultGenres"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:maxWidth="240dp"
+                android:background="@drawable/bg_genre_tag"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:paddingStart="7dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="7dp"
+                android:paddingBottom="3dp"
+                android:textColor="@color/yoru_text_secondary"
+                android:textSize="10sp"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 
