@@ -4,7 +4,6 @@ import android.content.DialogInterface
 import android.os.Bundle
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zeki.yoru.R
@@ -54,7 +53,11 @@ class MainActivity : AppCompatActivity() {
     private fun refreshSources() {
         val sources = storage.getSources()
         adapter.submitList(sources)
-        binding.emptyState.isVisible = sources.isEmpty()
+        if (sources.isEmpty()) {
+            binding.emptyState.fadeIn()
+        } else {
+            binding.emptyState.fadeOut()
+        }
     }
 
     private fun showSourceDialog(existing: Source?) {
@@ -73,6 +76,7 @@ class MainActivity : AppCompatActivity() {
         dialogBinding.searchTemplateInput.setText(existing?.searchPathTemplate.orEmpty())
 
         dialog.setOnShowListener {
+            dialog.animateIn()
             dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 if (validate(dialogBinding)) {
                     val name = dialogBinding.nameInput.text?.toString()?.trim().orEmpty()
@@ -137,7 +141,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmDelete(source: Source) {
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.delete_source_title)
             .setMessage(getString(R.string.delete_source_message, source.name))
             .setNegativeButton(R.string.cancel, null)
@@ -145,6 +149,8 @@ class MainActivity : AppCompatActivity() {
                 storage.delete(source.id)
                 refreshSources()
             }
-            .show()
+            .create()
+        dialog.show()
+        dialog.animateIn()
     }
 }

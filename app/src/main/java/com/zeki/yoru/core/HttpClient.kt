@@ -5,6 +5,7 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -19,6 +20,7 @@ object HttpClient {
             "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
     private const val TIMEOUT_SECONDS = 12L
+    private const val MAX_BYTES_RESPONSE = 8 * 1024 * 1024
 
     private val cookieJar = MemoryCookieJar()
 
@@ -56,6 +58,56 @@ object HttpClient {
             }
             return response.body?.string()
                 ?: throw IOException("Respuesta sin cuerpo al solicitar $url")
+        }
+    }
+
+    /**
+     * Descarga [url] como bytes (p. ej. imágenes) con un límite de tamaño para
+     * no comprometer la memoria en dispositivos modestos.
+     *
+     * @throws IOException si la petición falla, el HTTP no es 2xx o excede el límite.
+     */
+    @Throws(IOException::class)
+    fun fetchBytes(
+        url: String,
+        referer: String? = null,
+        userAgent: String = DEFAULT_UA,
+    ): ByteArray {
+        val requestBuilder = Request.Builder()
+            .url(url)
+            .header("User-Agent", userAgent)
+            .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+            .get()
+
+        if (!referer.isNullOrBlank()) {
+            requestBuilder.header("Referer", referer)
+        }
+
+        client.newCall(requestBuilder.build()).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("HTTP ${response.code} ${response.message} al solicitar $url")
+            }
+            val body = response.body ?: throw IOException("Respuesta sin cuerpo al solicitar $url")
+            val declaredLength = body.contentLength()
+            if (declaredLength > MAX_BYTES_RESPONSE) {
+                throw IOException("Respuesta demasiado grande ($declaredLength bytes) para $url")
+            }
+
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            body.byteStream().use { input ->
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > MAX_BYTES_RESPONSE) {
+                        throw IOException("Respuesta demasiado grande para $url")
+                    }
+                    output.write(buffer, 0, read)
+                }
+            }
+            return output.toByteArray()
         }
     }
 

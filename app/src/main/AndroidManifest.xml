@@ -21,12 +21,20 @@
         <activity
             android:name=".ui.SearchActivity"
             android:exported="false"
-            android:parentActivityName=".ui.MainActivity" />
+            android:parentActivityName=".ui.MainActivity"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.MediaDetailActivity"
             android:exported="false"
             android:parentActivityName=".ui.SearchActivity" />
+
+        <activity
+            android:name=".ui.WebViewActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:parentActivityName=".ui.MediaDetailActivity"
+            android:theme="@style/Theme.Yoru" />
 
         <activity
             android:name=".ui.PlayerActivity"

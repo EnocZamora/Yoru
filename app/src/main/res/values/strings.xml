@@ -43,7 +43,10 @@
     <string name="error_servers_title">Error al buscar servidores</string>
     <string name="error_servers">No se pudieron obtener los servidores: %1$s</string>
     <string name="needs_extraction_title">Extracción adicional</string>
-    <string name="needs_extraction_message">Este servidor requiere extracción adicional.</string>
+    <string name="needs_extraction_message">Este servidor requiere extracción adicional. Puedes intentar abrirlo en el reproductor web.</string>
+    <string name="open_web_player">Abrir reproductor web</string>
+    <string name="web_player">Reproductor web</string>
+    <string name="web_player_error">No se pudo cargar el reproductor web.</string>
     <string name="direct_video_title">Video directo</string>
     <string name="direct_video_hls">HLS (.m3u8)</string>
     <string name="direct_video_file">Archivo directo</string>

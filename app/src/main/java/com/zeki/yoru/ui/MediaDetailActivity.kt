@@ -4,13 +4,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zeki.yoru.R
+import com.zeki.yoru.core.CoverLoader
 import com.zeki.yoru.core.Episode
 import com.zeki.yoru.core.MediaInfo
 import com.zeki.yoru.core.Source
@@ -27,7 +28,9 @@ import com.zeki.yoru.databinding.ItemEpisodeBinding
 import com.zeki.yoru.extractors.JkAnimeExtractor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 class MediaDetailActivity : AppCompatActivity() {
 
@@ -52,8 +55,9 @@ class MediaDetailActivity : AppCompatActivity() {
         extractor = JkAnimeExtractor(source)
 
         binding.backButton.setOnClickListener { finish() }
-        binding.detailHeader.text = args.title.ifBlank { source.name }
-        binding.mediaTitle.text = args.title
+        val initialTitle = cleanSeoTitle(args.title).ifBlank { source.name }
+        binding.detailHeader.text = initialTitle
+        binding.mediaTitle.text = initialTitle
 
         episodeAdapter = EpisodeAdapter { episode -> onEpisodeClick(episode) }
         binding.episodesRecyclerView.layoutManager = LinearLayoutManager(this)
@@ -62,38 +66,61 @@ class MediaDetailActivity : AppCompatActivity() {
         loadMediaInfo(args.mediaUrl)
     }
 
+    override fun onDestroy() {
+        if (::binding.isInitialized) {
+            CoverLoader.cancel(binding.mediaCover)
+            serversJob?.cancel()
+        }
+        super.onDestroy()
+    }
+
     private fun loadMediaInfo(url: String) {
-        binding.detailProgress.isVisible = true
-        binding.detailError.isVisible = false
-        binding.detailScrollView.isVisible = false
+        binding.detailProgress.fadeToggle(true, keepSpace = true)
+        binding.detailError.fadeOut()
+        binding.detailScrollView.fadeOut()
 
         lifecycleScope.launch {
             try {
                 val info = extractor.getMediaInfo(url)
                 bindMediaInfo(info)
-                binding.detailScrollView.isVisible = true
+                binding.detailScrollView.fadeIn()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                binding.detailScrollView.fadeOut()
                 binding.detailError.text = getString(R.string.error_media, errorMessage(e))
-                binding.detailError.isVisible = true
+                binding.detailError.fadeIn()
             } finally {
-                binding.detailProgress.isVisible = false
+                if (isActive) {
+                    binding.detailProgress.fadeToggle(false, keepSpace = true)
+                }
             }
         }
     }
 
     private fun bindMediaInfo(info: MediaInfo) {
-        val title = info.title.ifBlank {
-            binding.detailHeader.text?.toString().orEmpty()
+        val title = cleanSeoTitle(info.title).ifBlank {
+            cleanSeoTitle(binding.detailHeader.text?.toString().orEmpty()).ifBlank { source.name }
         }
         binding.mediaTitle.text = title
         binding.detailHeader.text = title
-        binding.mediaSynopsis.text = info.synopsis?.takeIf { it.isNotBlank() }
+        binding.mediaSynopsis.text = info.synopsis?.trim()?.takeIf { it.isNotEmpty() }
             ?: getString(R.string.no_synopsis)
 
+        CoverLoader.load(
+            context = this,
+            imageView = binding.mediaCover,
+            url = info.coverUrl,
+            referer = source.baseUrl,
+            scope = lifecycleScope,
+        )
+
         episodeAdapter.submitList(info.episodes)
-        binding.episodesEmpty.isVisible = info.episodes.isEmpty()
+        if (info.episodes.isEmpty()) {
+            binding.episodesEmpty.fadeIn()
+        } else {
+            binding.episodesEmpty.fadeOut()
+        }
     }
 
     private fun onEpisodeClick(episode: Episode) {
@@ -108,7 +135,8 @@ class MediaDetailActivity : AppCompatActivity() {
 
         serversJob = lifecycleScope.launch {
             try {
-                val servers = extractor.getVideoServers(episode.url)
+                val rawServers = extractor.getVideoServers(episode.url)
+                val servers = sanitizeServers(rawServers)
                 loading.dismiss()
                 showServersDialog(episode, servers)
             } catch (e: CancellationException) {
@@ -116,13 +144,49 @@ class MediaDetailActivity : AppCompatActivity() {
                 throw e
             } catch (e: Exception) {
                 loading.dismiss()
-                MaterialAlertDialogBuilder(this@MediaDetailActivity)
+                val dialog = MaterialAlertDialogBuilder(this@MediaDetailActivity)
                     .setTitle(R.string.error_servers_title)
                     .setMessage(getString(R.string.error_servers, errorMessage(e)))
                     .setPositiveButton(R.string.close, null)
-                    .show()
+                    .create()
+                dialog.show()
+                dialog.animateIn()
             }
         }
+    }
+
+    private fun sanitizeServers(rawServers: List<VideoServer>): List<VideoServer> {
+        rawServers.forEachIndexed { index, server ->
+            val host = hostOf(server.embedUrl) ?: "(desconocido)"
+            Log.d(
+                TAG,
+                "Servidor[$index] url=${server.embedUrl} host=$host headers=${server.headers}",
+            )
+        }
+
+        val cleaned = LinkedHashMap<String, VideoServer>()
+        for (server in rawServers) {
+            val url = server.embedUrl.trim()
+            if (url.isEmpty()) {
+                Log.w(TAG, "Servidor descartado por URL vacía: name=${server.name}")
+                continue
+            }
+            if (cleaned.containsKey(url)) {
+                Log.d(TAG, "Servidor duplicado descartado: url=$url")
+                continue
+            }
+            val host = hostOf(url) ?: "Servidor"
+            val name = server.name.trim().ifBlank { host }
+            val sanitized = server.copy(name = name, embedUrl = url)
+            cleaned[url] = sanitized
+            Log.d(TAG, "Servidor limpio: name=$name url=$url host=$host headers=${sanitized.headers}")
+        }
+
+        val removed = rawServers.size - cleaned.size
+        if (removed > 0) {
+            Log.d(TAG, "Servidores vacíos/duplicados descartados: $removed")
+        }
+        return cleaned.values.toList()
     }
 
     private fun createLoadingView(): FrameLayout {
@@ -146,20 +210,24 @@ class MediaDetailActivity : AppCompatActivity() {
 
     private fun showServersDialog(episode: Episode, servers: List<VideoServer>) {
         if (servers.isEmpty()) {
-            MaterialAlertDialogBuilder(this)
+            val dialog = MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.no_servers_title)
                 .setMessage(R.string.no_servers_message)
                 .setPositiveButton(R.string.close, null)
-                .show()
+                .create()
+            dialog.show()
+            dialog.animateIn()
             return
         }
 
         val names = servers.map { it.name }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
+        val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.episode_servers, episode.title))
             .setItems(names) { _, which -> onServerSelected(episode, servers[which]) }
             .setNegativeButton(R.string.close, null)
-            .show()
+            .create()
+        dialog.show()
+        dialog.animateIn()
     }
 
     private fun onServerSelected(episode: Episode, server: VideoServer) {
@@ -173,13 +241,37 @@ class MediaDetailActivity : AppCompatActivity() {
             }
 
             if (video == null) {
-                MaterialAlertDialogBuilder(this@MediaDetailActivity)
+                val host = hostOf(server.embedUrl) ?: "(desconocido)"
+                Log.w(
+                    TAG,
+                    "resolveVideo null para url=${server.embedUrl} host=$host " +
+                        "headers=${server.headers}",
+                )
+                val dialog = MaterialAlertDialogBuilder(this@MediaDetailActivity)
                     .setTitle(R.string.needs_extraction_title)
                     .setMessage(R.string.needs_extraction_message)
-                    .setPositiveButton(R.string.close, null)
-                    .show()
+                    .setPositiveButton(R.string.open_web_player) { _, _ ->
+                        startActivity(
+                            WebViewActivity.newIntent(
+                                context = this@MediaDetailActivity,
+                                url = server.embedUrl,
+                                headers = server.headers,
+                                title = server.name,
+                            ),
+                        )
+                    }
+                    .setNegativeButton(R.string.close, null)
+                    .create()
+                dialog.show()
+                dialog.animateIn()
             } else {
-                val title = episode.title.ifBlank {
+                val host = hostOf(server.embedUrl) ?: "(desconocido)"
+                Log.d(
+                    TAG,
+                    "resolveVideo OK url=${server.embedUrl} host=$host " +
+                        "isHls=${video.isHls} headers=${video.headers}",
+                )
+                val title = cleanSeoTitle(episode.title).ifBlank {
                     binding.mediaTitle.text?.toString().orEmpty()
                 }
                 startActivity(
@@ -193,8 +285,25 @@ class MediaDetailActivity : AppCompatActivity() {
         }
     }
 
-    private fun errorMessage(error: Exception): String =
-        error.message?.takeIf { it.isNotBlank() } ?: getString(R.string.unknown_error)
+    private fun cleanSeoTitle(rawTitle: String): String {
+        val trimmed = rawTitle.trim()
+        if (trimmed.isEmpty()) return ""
+        val cleaned = SEO_SUFFIX_REGEX.find(trimmed)?.let {
+            trimmed.substring(0, it.range.first).trim()
+        }.orEmpty()
+        return cleaned.ifBlank { trimmed }
+    }
+
+    private fun hostOf(url: String): String? = url.trim().toHttpUrlOrNull()?.host
+
+    private fun errorMessage(error: Exception): String {
+        val raw = error.message?.takeIf { it.isNotBlank() } ?: getString(R.string.unknown_error)
+        return if (raw.length > MAX_ERROR_LENGTH) {
+            raw.take(MAX_ERROR_LENGTH - 1).trimEnd() + "…"
+        } else {
+            raw
+        }
+    }
 
     private fun parseArgs(intent: Intent?): DetailArgs? {
         val extras = intent ?: return null
@@ -225,12 +334,18 @@ class MediaDetailActivity : AppCompatActivity() {
     )
 
     companion object {
+        private const val TAG = "MediaDetailActivity"
+        private const val MAX_ERROR_LENGTH = 220
         private const val EXTRA_ID = "id"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_BASE_URL = "baseUrl"
         private const val EXTRA_SEARCH_TEMPLATE = "searchPathTemplate"
         private const val EXTRA_URL = "url"
         private const val EXTRA_TITLE = "title"
+
+        private val SEO_SUFFIX_REGEX = Regex(
+            """(?i)\s*[-–—|]\s*(?:anime\w*|ver\b|online\b|descargar\b|jkanime\b).*$""",
+        )
 
         fun newIntent(
             context: Context,

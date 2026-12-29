@@ -8,19 +8,20 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.zeki.yoru.R
+import com.zeki.yoru.core.CoverLoader
 import com.zeki.yoru.core.SearchResult
 import com.zeki.yoru.core.Source
 import com.zeki.yoru.databinding.ActivitySearchBinding
 import com.zeki.yoru.databinding.ItemSearchResultBinding
 import com.zeki.yoru.extractors.JkAnimeExtractor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -47,16 +48,20 @@ class SearchActivity : AppCompatActivity() {
 
         extractor = JkAnimeExtractor(source)
 
-        adapter = SearchResultAdapter { result ->
-            startActivity(
-                MediaDetailActivity.newIntent(
-                    context = this,
-                    source = source,
-                    mediaUrl = result.url,
-                    title = result.title,
-                ),
-            )
-        }
+        adapter = SearchResultAdapter(
+            referer = source.baseUrl,
+            scope = lifecycleScope,
+            onClick = { result ->
+                startActivity(
+                    MediaDetailActivity.newIntent(
+                        context = this,
+                        source = source,
+                        mediaUrl = result.url,
+                        title = result.title,
+                    ),
+                )
+            },
+        )
         binding.resultsRecyclerView.layoutManager = LinearLayoutManager(this)
         binding.resultsRecyclerView.adapter = adapter
 
@@ -86,30 +91,41 @@ class SearchActivity : AppCompatActivity() {
 
         searchJob?.cancel()
         adapter.submitList(emptyList())
-        binding.errorText.isVisible = false
-        binding.emptyText.isVisible = false
-        binding.progressBar.isVisible = true
+        binding.errorText.fadeOut()
+        binding.emptyText.fadeOut()
+        binding.progressBar.fadeToggle(true, keepSpace = true)
 
         searchJob = lifecycleScope.launch {
             try {
                 val results = extractor.search(query)
                 adapter.submitList(results)
-                binding.emptyText.isVisible = results.isEmpty()
+                if (results.isEmpty()) {
+                    binding.emptyText.fadeIn()
+                } else {
+                    binding.emptyText.fadeOut()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                binding.emptyText.fadeOut()
                 binding.errorText.text = getString(R.string.error_search, errorMessage(e))
-                binding.errorText.isVisible = true
+                binding.errorText.fadeIn()
             } finally {
                 if (isActive) {
-                    binding.progressBar.isVisible = false
+                    binding.progressBar.fadeToggle(false, keepSpace = true)
                 }
             }
         }
     }
 
-    private fun errorMessage(error: Exception): String =
-        error.message?.takeIf { it.isNotBlank() } ?: getString(R.string.unknown_error)
+    private fun errorMessage(error: Exception): String {
+        val raw = error.message?.takeIf { it.isNotBlank() } ?: getString(R.string.unknown_error)
+        return if (raw.length > MAX_ERROR_LENGTH) {
+            raw.take(MAX_ERROR_LENGTH - 1).trimEnd() + "…"
+        } else {
+            raw
+        }
+    }
 
     private fun sourceFromIntent(intent: Intent?): Source? {
         val extras = intent ?: return null
@@ -127,6 +143,7 @@ class SearchActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val MAX_ERROR_LENGTH = 220
         private const val EXTRA_ID = "id"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_BASE_URL = "baseUrl"
@@ -143,6 +160,8 @@ class SearchActivity : AppCompatActivity() {
 }
 
 private class SearchResultAdapter(
+    private val referer: String,
+    private val scope: CoroutineScope,
     private val onClick: (SearchResult) -> Unit,
 ) : ListAdapter<SearchResult, SearchResultAdapter.ViewHolder>(DiffCallback) {
 
@@ -156,17 +175,38 @@ private class SearchResultAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        holder.bind(getItem(position), onClick)
+        holder.bind(getItem(position), referer, scope, onClick)
+    }
+
+    override fun onViewRecycled(holder: ViewHolder) {
+        super.onViewRecycled(holder)
+        holder.cancelCover()
     }
 
     class ViewHolder(
         private val binding: ItemSearchResultBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(result: SearchResult, onClick: (SearchResult) -> Unit) {
+        fun bind(
+            result: SearchResult,
+            referer: String,
+            scope: CoroutineScope,
+            onClick: (SearchResult) -> Unit,
+        ) {
             binding.resultTitle.text = result.title
             binding.resultSource.text = result.sourceName
+            CoverLoader.load(
+                context = binding.root.context,
+                imageView = binding.resultCover,
+                url = result.coverUrl,
+                referer = referer,
+                scope = scope,
+            )
             binding.root.setOnClickListener { onClick(result) }
+        }
+
+        fun cancelCover() {
+            CoverLoader.cancel(binding.resultCover)
         }
     }
 

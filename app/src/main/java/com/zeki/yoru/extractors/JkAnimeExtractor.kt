@@ -1,6 +1,7 @@
 package com.zeki.yoru.extractors
 
 import android.net.Uri
+import android.util.Log
 import com.zeki.yoru.core.Episode
 import com.zeki.yoru.core.HttpClient
 import com.zeki.yoru.core.MediaInfo
@@ -43,16 +44,39 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
     override suspend fun getVideoServers(episodeUrl: String): List<VideoServer> =
         withContext(Dispatchers.IO) {
             val html = HttpClient.fetchHtml(episodeUrl, referer = source.baseUrl)
-            runCatching { parseVideoServers(html, episodeUrl) }.getOrDefault(emptyList())
+            val servers = runCatching { parseVideoServers(html, episodeUrl) }.getOrElse {
+                Log.w(TAG, "getVideoServers: no se pudo parsear $episodeUrl (${it.message})")
+                emptyList()
+            }
+            if (servers.isEmpty()) {
+                Log.w(TAG, "getVideoServers: sin servidores para $episodeUrl")
+            } else {
+                servers.forEachIndexed { index, server ->
+                    val host = server.embedUrl.toHttpUrlOrNull()?.host ?: "(desconocido)"
+                    Log.d(
+                        TAG,
+                        "getVideoServers[$index] url=${server.embedUrl} host=$host " +
+                            "headers=${server.headers}",
+                    )
+                }
+            }
+            servers
         }
 
     override suspend fun resolveVideo(server: VideoServer): VideoSource? {
         val url = server.embedUrl
+        val host = url.toHttpUrlOrNull()?.host ?: "(desconocido)"
         val isHls = url.contains(".m3u8", ignoreCase = true)
         val isDirect = isHls || url.contains(".mp4", ignoreCase = true)
         return if (isDirect) {
+            Log.d(TAG, "resolveVideo: directo isHls=$isHls url=$url host=$host headers=${server.headers}")
             VideoSource(url = url, isHls = isHls, headers = server.headers)
         } else {
+            Log.w(
+                TAG,
+                "resolveVideo: null, requiere extracción url=$url host=$host " +
+                    "headers=${server.headers}",
+            )
             null
         }
     }
@@ -70,9 +94,10 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
                 ?: continue
 
             val href = absoluteHref(link.attr("href"), pageUrl) ?: continue
-            val title = link.text().trim().ifBlank {
+            val rawTitle = link.text().trim().ifBlank {
                 block.selectFirst("h5, h3, .anime__item__text")?.text()?.trim().orEmpty()
             }.ifBlank { href }
+            val title = cleanTitle(rawTitle).ifBlank { rawTitle }
 
             val cover = block.selectFirst("[data-setbg]")?.let {
                 absolutize(pageUrl, it.attr("data-setbg"))
@@ -96,7 +121,7 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
     private fun parseMediaInfo(html: String, pageUrl: String): MediaInfo {
         val doc = Jsoup.parse(html, pageUrl)
 
-        val title = doc.selectFirst(".anime__details__title h3")
+        val rawTitle = doc.selectFirst(".anime__details__title h3")
             ?.text()?.trim()?.takeIf { it.isNotEmpty() }
             ?: doc.selectFirst(".anime__details__title")
                 ?.text()?.trim()?.takeIf { it.isNotEmpty() }
@@ -104,6 +129,7 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
             ?: doc.selectFirst("meta[property=og:title]")
                 ?.attr("content")?.trim()?.takeIf { it.isNotEmpty() }
             ?: doc.title().trim()
+        val title = cleanTitle(rawTitle).ifBlank { rawTitle }
 
         val synopsis = doc.selectFirst(".anime__details__text p")
             ?.text()?.trim()?.takeIf { it.isNotEmpty() }
@@ -329,6 +355,15 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         return (match?.groupValues?.get(1) ?: value).trim().takeIf { it.isNotEmpty() }
     }
 
+    private fun cleanTitle(rawTitle: String): String {
+        val trimmed = rawTitle.trim()
+        if (trimmed.isEmpty()) return ""
+        val cleaned = SEO_SUFFIX_REGEX.find(trimmed)?.let {
+            trimmed.substring(0, it.range.first).trim()
+        }.orEmpty()
+        return cleaned.ifBlank { trimmed }
+    }
+
     private fun resolveUrl(pathOrUrl: String): String {
         val value = pathOrUrl.trim()
         if (value.startsWith("http://", ignoreCase = true) ||
@@ -343,6 +378,7 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         if (number % 1f == 0f) number.toInt().toString() else number.toString()
 
     private companion object {
+        const val TAG = "JkAnimeExtractor"
         const val PLACEHOLDER_QUERY = "{query}"
         const val MAX_GENERATED_EPISODES = 2000
 
@@ -354,6 +390,10 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         val TOTAL_EPISODES_PATTERNS = listOf(
             Regex("""(?i)episodios?\s*:?\s*(\d{1,4})"""),
             Regex("""(?i)(\d{1,4})\s*episodios?\b"""),
+        )
+
+        val SEO_SUFFIX_REGEX = Regex(
+            """(?i)\s*[-–—|]\s*(?:anime\w*|ver\b|online\b|descargar\b|jkanime\b).*$""",
         )
 
         val DATA_URL_ATTRIBUTES = listOf(
