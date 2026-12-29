@@ -78,7 +78,12 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
 
     override suspend fun getMediaInfo(url: String): MediaInfo = withContext(Dispatchers.IO) {
         val html = HttpClient.fetchHtml(url, referer = source.baseUrl)
-        runCatching { parseMediaInfo(html, url) }.getOrElse {
+        try {
+            parseMediaInfo(html, url)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "getMediaInfo: no se pudo parsear $url (${e.message})")
             MediaInfo(title = url.trimEnd('/').substringAfterLast('/'))
         }
     }
@@ -152,8 +157,20 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
             val url = catalogUrl(directoryUrl, param, value) ?: return
             val name = formatCatalogLabel(rawLabel, value)
             if (name.isBlank()) return
+            val section = when (param) {
+                "genero" -> "genero"
+                "tipo" -> "tipo"
+                "categoria" -> "categoria"
+                else -> "other"
+            }
             found.add(
-                CatalogCategory(id = id, name = name, url = url, isGenre = isGenre),
+                CatalogCategory(
+                    id = id,
+                    name = name,
+                    url = url,
+                    isGenre = isGenre,
+                    section = section,
+                ),
             )
         }
 
@@ -196,6 +213,7 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
                         name = formatCatalogLabel(label, value),
                         url = url,
                         isGenre = true,
+                        section = "genero",
                     ),
                 )
             }
@@ -211,6 +229,7 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
             name = "Todo",
             url = directoryUrl,
             isGenre = false,
+            section = "all",
         )
         return listOf(all) + found
     }
@@ -426,6 +445,8 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
 
         val rawTitle = doc.selectFirst(".anime__details__title h3")
             ?.text()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: doc.selectFirst(".anime_info h3")
+                ?.text()?.trim()?.takeIf { it.isNotEmpty() }
             ?: doc.selectFirst(".anime__details__title")
                 ?.text()?.trim()?.takeIf { it.isNotEmpty() }
             ?: doc.selectFirst("h1")?.text()?.trim()?.takeIf { it.isNotEmpty() }
@@ -434,14 +455,22 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
             ?: doc.title().trim()
         val title = cleanTitle(rawTitle).ifBlank { rawTitle }
 
-        val synopsis = doc.selectFirst(".anime__details__text p")
+        val synopsis = doc.selectFirst(".anime_info p.scroll")
             ?.text()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: doc.selectFirst(".anime_info p")
+                ?.text()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: doc.selectFirst(".anime__details__text p")
+                ?.text()?.trim()?.takeIf { it.isNotEmpty() }
             ?: doc.selectFirst("meta[name=description]")
                 ?.attr("content")?.trim()?.takeIf { it.isNotEmpty() }
             ?: doc.selectFirst("meta[property=og:description]")
                 ?.attr("content")?.trim()?.takeIf { it.isNotEmpty() }
 
-        val cover = doc.selectFirst(".anime__details__pic[data-setbg]")?.let {
+        val cover = doc.selectFirst(".anime_pic img[src]")?.let {
+            absolutize(pageUrl, it.attr("src"))
+        } ?: doc.selectFirst(".movpic img[src]")?.let {
+            absolutize(pageUrl, it.attr("src"))
+        } ?: doc.selectFirst(".anime__details__pic[data-setbg]")?.let {
             absolutize(pageUrl, it.attr("data-setbg"))
         } ?: doc.selectFirst(".anime__details__pic img[src]")?.let {
             absolutize(pageUrl, it.attr("src"))
@@ -453,16 +482,17 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
             title = title,
             coverUrl = cover,
             synopsis = synopsis,
-            episodes = parseEpisodes(doc, pageUrl),
+            episodes = parseEpisodes(doc, pageUrl, html),
         )
     }
 
-    private fun parseEpisodes(doc: Document, pageUrl: String): List<Episode> {
+    private fun parseEpisodes(doc: Document, pageUrl: String, html: String): List<Episode> {
         val selectors = listOf(
             "div.anime__pagination a[href]",
             "#episodesList a[href]",
             ".episodes a[href]",
             ".capitulos a[href]",
+            "#episodes-content a[href]",
             "a[href*='/episodio/']",
         )
 
@@ -498,10 +528,13 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
             )
         }
 
+        val ajaxEpisodes = fetchAjaxEpisodes(doc, pageUrl, html)
+        if (ajaxEpisodes.isNotEmpty()) return ajaxEpisodes
+
         val total = findTotalEpisodes(doc) ?: return emptyList()
         if (total <= 0) return emptyList()
 
-        val episodeBaseUrl = pageUrl.trimEnd('/') + "/"
+        val episodeBaseUrl = episodeBaseUrl(pageUrl)
         return (1..total.coerceAtMost(MAX_GENERATED_EPISODES)).map { index ->
             Episode(
                 title = "Episodio $index",
@@ -511,9 +544,98 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         }
     }
 
+    private fun fetchAjaxEpisodes(
+        doc: Document,
+        pageUrl: String,
+        html: String,
+    ): List<Episode> {
+        val animeId = extractAnimeId(doc, html) ?: return emptyList()
+        val token = extractCsrfToken(doc) ?: return emptyList()
+        val endpoint = pageUrl.toHttpUrlOrNull()
+            ?.resolve("/ajax/episodes/$animeId/1")
+            ?.toString()
+            ?: return emptyList()
+
+        val body = try {
+            HttpClient.postForm(
+                url = endpoint,
+                formFields = mapOf("_token" to token),
+                referer = pageUrl,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "fetchAjaxEpisodes: fallo al cargar $endpoint (${e.message})")
+            return emptyList()
+        }
+
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return emptyList()
+        val data = root.optJSONArray("data") ?: return emptyList()
+        val total = root.optInt("total", 0)
+        val baseUrl = episodeBaseUrl(pageUrl)
+        val episodes = LinkedHashMap<Float, Episode>()
+
+        for (index in 0 until data.length()) {
+            val item = data.optJSONObject(index) ?: continue
+            val number = item.optDouble("number", Double.NaN)
+                .takeIf { it.isFinite() }
+                ?.toFloat()
+                ?: continue
+            val numberText = formatEpisodeNumber(number)
+            episodes[number] = Episode(
+                title = "Episodio $numberText",
+                url = "$baseUrl$numberText/",
+                number = number,
+            )
+        }
+
+        val maxToGenerate = total.coerceAtMost(MAX_GENERATED_EPISODES)
+        if (maxToGenerate > 0) {
+            for (index in 1..maxToGenerate) {
+                val number = index.toFloat()
+                episodes.putIfAbsent(
+                    number,
+                    Episode(
+                        title = "Episodio $index",
+                        url = "$baseUrl$index/",
+                        number = number,
+                    ),
+                )
+            }
+        }
+
+        return episodes.values.sortedBy { it.number ?: Float.MAX_VALUE }
+    }
+
+    private fun extractAnimeId(doc: Document, html: String): String? {
+        val fromDom = doc.selectFirst("#guardar-anime[data-anime]")
+            ?.attr("data-anime")
+            ?.trim()
+            .orEmpty()
+        if (fromDom.isNotEmpty() && fromDom.all { it.isDigit() }) return fromDom
+        val match = AJAX_EPISODES_REGEX.find(html) ?: return null
+        return match.groupValues[1].takeIf { it.isNotEmpty() }
+    }
+
+    private fun extractCsrfToken(doc: Document): String? =
+        doc.selectFirst("meta[name=csrf-token]")
+            ?.attr("content")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: doc.selectFirst("input[name=_token]")
+                ?.attr("value")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+
+    private fun episodeBaseUrl(pageUrl: String): String =
+        pageUrl.trimEnd('/') + "/"
+
     private fun findTotalEpisodes(doc: Document): Int? {
         val relevantText = doc
-            .select(".anime__details__widget, .anime__details__text, .anime__details__content")
+            .select(
+                ".anime__details__widget, .anime__details__text, " +
+                    ".anime__details__content, .anime_data",
+            )
             .joinToString(" ") { it.text() }
             .ifBlank { doc.text() }
 
@@ -724,6 +846,7 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         val WHITESPACE_REGEX = Regex("""\s+""")
         val NUMERIC_TEXT_REGEX = Regex("""^\d+(?:\.\d+)?$""")
         val NUMBER_REGEX = Regex("""(\d+(?:\.\d+)?)""")
+        val AJAX_EPISODES_REGEX = Regex("""/ajax/episodes/(\d+)/""")
         val CSS_URL_REGEX = Regex("""url\(\s*['"]?([^'")]+)['"]?\s*\)""", RegexOption.IGNORE_CASE)
         val URL_REGEX = Regex("""https?://[^\s"'<>\\]+""")
 

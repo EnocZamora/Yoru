@@ -21,6 +21,7 @@ data class CatalogCategory(
     val name: String,
     val url: String,
     val isGenre: Boolean = false,
+    val section: String = "",
 )
 
 data class Episode(

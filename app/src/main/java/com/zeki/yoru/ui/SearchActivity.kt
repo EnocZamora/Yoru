@@ -26,6 +26,7 @@ import com.zeki.yoru.core.SearchResult
 import com.zeki.yoru.core.Source
 import com.zeki.yoru.core.SourceExtractor
 import com.zeki.yoru.databinding.ActivitySearchBinding
+import com.zeki.yoru.databinding.ItemCatalogSectionBinding
 import com.zeki.yoru.databinding.ItemSearchResultBinding
 import com.zeki.yoru.databinding.ItemSuggestionBinding
 import com.zeki.yoru.extractors.JkAnimeExtractor
@@ -50,8 +51,11 @@ class SearchActivity : AppCompatActivity() {
     private var searchJob: Job? = null
     private var suggestionsJob: Job? = null
     private var catalogJob: Job? = null
+    private var categoriesJob: Job? = null
+    private var activeLoads = 0
     private var selectedCategory: CatalogCategory? = null
     private val categoryChips = mutableListOf<Pair<TextView, CatalogCategory>>()
+    private val catalogCache = mutableMapOf<String, List<SearchResult>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -111,74 +115,104 @@ class SearchActivity : AppCompatActivity() {
             scheduleSuggestions(editable?.toString().orEmpty())
         }
 
-        loadInitialCatalog()
+        loadCatalogCategories()
     }
 
     override fun onDestroy() {
+        categoriesJob?.cancel()
         catalogJob?.cancel()
         searchJob?.cancel()
         suggestionsJob?.cancel()
         super.onDestroy()
     }
 
-    private fun loadInitialCatalog() {
-        catalogJob?.cancel()
-        showLoading()
-        catalogJob = lifecycleScope.launch {
+    private fun loadCatalogCategories() {
+        categoriesJob?.cancel()
+        beginLoad()
+        categoriesJob = lifecycleScope.launch {
             try {
                 val categories = withContext(Dispatchers.IO) {
                     extractor.getCatalogCategories()
                 }
+                if (!isActive) return@launch
                 if (categories.isEmpty()) {
                     showCatalogUnavailable()
                     return@launch
                 }
-                renderCatalogChips(categories)
-                val initial = categories.first()
-                selectedCategory = initial
+                renderCatalogSections(categories)
+                if (searchJob?.isActive == true) return@launch
+                selectedCategory = null
                 updateChipSelection()
-                binding.resultsHeader.text = getString(
-                    R.string.catalog_results_header,
-                    initial.name,
-                )
-                binding.resultsHeader.fadeIn()
-                val results = withContext(Dispatchers.IO) {
-                    extractor.getCatalog(initial)
-                }
-                applyResults(results, getString(R.string.catalog_empty))
+                binding.resultsHeader.fadeOut()
+                adapter.submitList(emptyList())
+                binding.errorText.fadeOut()
+                binding.emptyText.text = getString(R.string.catalog_prompt)
+                binding.emptyText.fadeIn()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 showCatalogUnavailable()
             } finally {
-                if (isActive) hideLoading()
+                endLoad()
             }
         }
     }
 
-    private fun renderCatalogChips(categories: List<CatalogCategory>) {
-        binding.catalogChips.removeAllViews()
+    private fun renderCatalogSections(categories: List<CatalogCategory>) {
+        binding.catalogSections.removeAllViews()
         categoryChips.clear()
+
+        val order = listOf("all", "genero", "tipo", "categoria")
+        val grouped = LinkedHashMap<String, MutableList<CatalogCategory>>()
         for (category in categories) {
-            val chip = layoutInflater.inflate(
-                R.layout.item_catalog_chip,
-                binding.catalogChips,
+            val key = category.section.ifBlank { "other" }
+            grouped.getOrPut(key) { mutableListOf() }.add(category)
+        }
+        val orderedSections = grouped.entries.sortedBy { entry ->
+            val index = order.indexOf(entry.key)
+            if (index >= 0) index else order.size
+        }
+
+        for ((sectionKey, items) in orderedSections) {
+            val sectionBinding = ItemCatalogSectionBinding.inflate(
+                layoutInflater,
+                binding.catalogSections,
                 false,
-            ) as TextView
-            chip.text = category.name
-            chip.isSelected = false
-            chip.setOnClickListener { onCategorySelected(category) }
-            binding.catalogChips.addView(chip)
-            categoryChips.add(chip to category)
+            )
+            sectionBinding.sectionTitle.text = sectionTitle(sectionKey)
+            for (category in items) {
+                val chip = layoutInflater.inflate(
+                    R.layout.item_catalog_chip,
+                    sectionBinding.sectionChips,
+                    false,
+                ) as TextView
+                chip.text = category.name
+                chip.isSelected = false
+                chip.setOnClickListener { onCategorySelected(category) }
+                sectionBinding.sectionChips.addView(chip)
+                categoryChips.add(chip to category)
+            }
+            binding.catalogSections.addView(sectionBinding.root)
         }
         binding.catalogSection.fadeIn()
     }
 
+    private fun sectionTitle(section: String): String = when (section) {
+        "all" -> getString(R.string.catalog_section_explore)
+        "genero" -> getString(R.string.catalog_section_genres)
+        "tipo" -> getString(R.string.catalog_section_type)
+        "categoria" -> getString(R.string.catalog_section_category)
+        else -> getString(R.string.catalog_section_other)
+    }
+
     private fun showCatalogUnavailable() {
         binding.catalogSection.fadeOut()
-        binding.resultsHeader.fadeOut()
+        binding.catalogSections.removeAllViews()
+        categoryChips.clear()
         selectedCategory = null
-        updateChipSelection()
+        catalogCache.clear()
+        if (searchJob?.isActive == true) return
+        binding.resultsHeader.fadeOut()
         adapter.submitList(emptyList())
         binding.errorText.fadeOut()
         binding.emptyText.text = getString(R.string.catalog_unavailable)
@@ -196,25 +230,41 @@ class SearchActivity : AppCompatActivity() {
 
     private fun loadCatalog(category: CatalogCategory) {
         searchJob?.cancel()
+        searchJob = null
         catalogJob?.cancel()
-        adapter.submitList(emptyList())
         binding.errorText.fadeOut()
-        binding.emptyText.fadeOut()
         binding.resultsHeader.text = getString(R.string.catalog_results_header, category.name)
         binding.resultsHeader.fadeIn()
-        showLoading()
+
+        val cached = catalogCache[category.id]
+        if (cached != null) {
+            adapter.submitList(cached)
+            if (cached.isEmpty()) {
+                binding.emptyText.text = getString(R.string.catalog_empty)
+                binding.emptyText.fadeIn()
+            } else {
+                binding.emptyText.fadeOut()
+            }
+            return
+        }
+
+        adapter.submitList(emptyList())
+        binding.emptyText.fadeOut()
+        beginLoad()
         catalogJob = lifecycleScope.launch {
             try {
                 val results = withContext(Dispatchers.IO) {
                     extractor.getCatalog(category)
                 }
+                if (!isActive) return@launch
+                catalogCache[category.id] = results
                 applyResults(results, getString(R.string.catalog_empty))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 applyResults(emptyList(), getString(R.string.catalog_empty))
             } finally {
-                if (isActive) hideLoading()
+                endLoad()
             }
         }
     }
@@ -236,12 +286,16 @@ class SearchActivity : AppCompatActivity() {
         }
     }
 
-    private fun showLoading() {
+    private fun beginLoad() {
+        activeLoads++
         binding.progressBar.fadeToggle(true, keepSpace = true)
     }
 
-    private fun hideLoading() {
-        binding.progressBar.fadeToggle(false, keepSpace = true)
+    private fun endLoad() {
+        activeLoads = (activeLoads - 1).coerceAtLeast(0)
+        if (activeLoads == 0) {
+            binding.progressBar.fadeToggle(false, keepSpace = true)
+        }
     }
 
     private fun hideKeyboard() {
@@ -342,11 +396,12 @@ class SearchActivity : AppCompatActivity() {
         binding.emptyText.fadeOut()
         binding.resultsHeader.text = getString(R.string.search_results_header)
         binding.resultsHeader.fadeIn()
-        showLoading()
+        beginLoad()
 
         searchJob = lifecycleScope.launch {
             try {
                 val results = extractor.search(query)
+                if (!isActive) return@launch
                 applyResults(results, getString(R.string.no_results))
             } catch (e: CancellationException) {
                 throw e
@@ -355,7 +410,7 @@ class SearchActivity : AppCompatActivity() {
                 binding.errorText.text = getString(R.string.error_search, errorMessage(e))
                 binding.errorText.fadeIn()
             } finally {
-                if (isActive) hideLoading()
+                endLoad()
             }
         }
     }

@@ -140,7 +140,7 @@ class MediaDetailActivity : AppCompatActivity() {
         CoverLoader.load(
             context = this,
             imageView = binding.mediaCover,
-            url = info.coverUrl,
+            url = currentCoverUrl,
             referer = source.baseUrl,
             scope = lifecycleScope,
         )

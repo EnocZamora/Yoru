@@ -12,6 +12,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
@@ -31,6 +33,10 @@ object CoverLoader {
     private const val FALLBACK_TARGET_PX = 360
     private const val COVER_FADE_MS = 160L
     private const val MAX_IMAGE_BYTES = 8 * 1024 * 1024
+
+    private val normalSemaphore = Semaphore(6)
+    private val saverSemaphore = Semaphore(3)
+    private val decodeConfigs = listOf(Bitmap.Config.RGB_565, Bitmap.Config.ARGB_8888)
 
     private val memoryCache: LruCache<String, Bitmap> = run {
         val maxKb = (Runtime.getRuntime().maxMemory() / 1024L / 8L)
@@ -63,7 +69,7 @@ object CoverLoader {
         val previous = imageView.tag as? CoverRequest
         previous?.job?.cancel()
 
-        val normalizedUrl = url?.trim().orEmpty()
+        val normalizedUrl = normalizeUrl(url.orEmpty())
         val targetWidth = resolveTargetSize(imageView, imageView.layoutParams?.width)
         val targetHeight = resolveTargetSize(imageView, imageView.layoutParams?.height)
 
@@ -144,21 +150,11 @@ object CoverLoader {
         }
 
         if (bitmap == null) {
-            if (AppSettings.isDataSaverActive(context)) {
-                Log.d(TAG, "Ahorro de datos activo: se omite la descarga de portada")
-                return null
-            }
-            val downloaded = try {
-                HttpClient.fetchBytes(url, referer = referer)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Descarga de portada fallida: ${e.message}")
-                null
-            }
-            if (downloaded != null && downloaded.isNotEmpty()) {
-                writeDiskSafely(diskFile, downloaded)
-                bitmap = decodeSampled(downloaded, targetWidth, targetHeight)
+            val saverActive = AppSettings.isDataSaverActive(context)
+            val downloaded = downloadAndDecode(url, referer, targetWidth, targetHeight, saverActive)
+            if (downloaded != null) {
+                writeDiskSafely(diskFile, downloaded.first)
+                bitmap = downloaded.second
             }
         }
 
@@ -168,29 +164,92 @@ object CoverLoader {
         return bitmap
     }
 
-    private fun decodeSampled(bytes: ByteArray, reqWidth: Int, reqHeight: Int): Bitmap? {
-        return try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = calculateInSampleSize(
-                    bounds.outWidth,
-                    bounds.outHeight,
-                    reqWidth,
-                    reqHeight,
-                )
-                inPreferredConfig = Bitmap.Config.RGB_565
-            }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        } catch (e: OutOfMemoryError) {
-            Log.w(TAG, "Sin memoria al decodificar portada")
-            null
-        } catch (e: Exception) {
-            Log.w(TAG, "No se pudo decodificar portada: ${e.message}")
-            null
+    private suspend fun downloadAndDecode(
+        url: String,
+        referer: String?,
+        reqWidth: Int,
+        reqHeight: Int,
+        saverActive: Boolean,
+    ): Pair<ByteArray, Bitmap>? {
+        val semaphore = if (saverActive) saverSemaphore else normalSemaphore
+        val cleanReferer = referer?.trim().orEmpty()
+        val attempts = if (cleanReferer.isNotEmpty()) {
+            listOf(cleanReferer, null)
+        } else {
+            listOf(null)
         }
+
+        for (attemptReferer in attempts) {
+            val bytes = semaphore.withPermit {
+                try {
+                    HttpClient.fetchBytes(url, referer = attemptReferer)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Descarga de portada fallida: ${e.message}")
+                    null
+                }
+            }
+            if (bytes == null || bytes.isEmpty()) continue
+
+            val bitmap = decodeSampled(bytes, reqWidth, reqHeight)
+            if (bitmap != null) return bytes to bitmap
+            Log.w(TAG, "Respuesta de portada no decodificable (${bytes.size} bytes)")
+        }
+        return null
+    }
+
+    private fun decodeSampled(bytes: ByteArray, reqWidth: Int, reqHeight: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        try {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo leer cabecera de portada: ${e.message}")
+            return null
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        val sampleSize = calculateInSampleSize(
+            bounds.outWidth,
+            bounds.outHeight,
+            reqWidth,
+            reqHeight,
+        )
+        for (config in decodeConfigs) {
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = config
+            }
+            val decoded = try {
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            } catch (e: OutOfMemoryError) {
+                Log.w(TAG, "Sin memoria al decodificar portada")
+                null
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudo decodificar portada: ${e.message}")
+                null
+            }
+            if (decoded != null) return decoded
+        }
+        return null
+    }
+
+    private fun normalizeUrl(raw: String): String {
+        var value = raw.trim()
+        if (value.isEmpty()) return ""
+        value = value
+            .replace("\\/", "/")
+            .replace("&amp;", "&")
+            .replace(" ", "%20")
+        if (value.startsWith("//")) {
+            value = "https:$value"
+        }
+        if (!value.startsWith("http://", ignoreCase = true) &&
+            !value.startsWith("https://", ignoreCase = true)
+        ) {
+            return ""
+        }
+        return value
     }
 
     private fun calculateInSampleSize(

@@ -34,10 +34,16 @@
     <string name="suggestion_library">Biblioteca</string>
     <string name="catalog_section">Catálogo</string>
     <string name="catalog_all">Todo</string>
+    <string name="catalog_prompt">Elige una categoría para ver animes.</string>
     <string name="catalog_unavailable">Catálogo no disponible en esta fuente. Busca por título.</string>
     <string name="catalog_empty">Sin resultados en esta categoría.</string>
     <string name="catalog_results_header">Catálogo · %1$s</string>
     <string name="search_results_header">Resultados de búsqueda</string>
+    <string name="catalog_section_explore">Explorar</string>
+    <string name="catalog_section_genres">Géneros</string>
+    <string name="catalog_section_type">Tipo</string>
+    <string name="catalog_section_category">Categoría</string>
+    <string name="catalog_section_other">Más</string>
     <string name="genre_more">+%1$d</string>
 
     <string name="back">Volver</string>
@@ -66,7 +72,7 @@
     <string name="user_label_title">Etiqueta</string>
     <string name="user_label_hint">Tu etiqueta (opcional)</string>
     <string name="data_saver_title">Ahorro de datos</string>
-    <string name="data_saver_description">Reduce la carga de portadas, limita la calidad del video en Media3 y bloquea anuncios, trackers y recursos secundarios en el reproductor web.</string>
+    <string name="data_saver_description">Limita la descarga simultánea de portadas, reduce la calidad del video en Media3 y bloquea anuncios, trackers y recursos secundarios en el reproductor web.</string>
     <string name="data_saver_off">Desactivado</string>
     <string name="data_saver_cellular">Solo datos móviles</string>
     <string name="data_saver_always">Siempre</string>

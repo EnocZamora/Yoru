@@ -2,6 +2,7 @@ package com.zeki.yoru.core
 
 import okhttp3.Cookie
 import okhttp3.CookieJar
+import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -62,6 +63,45 @@ object HttpClient {
     }
 
     /**
+     * Envía un formulario [formFields] por POST y devuelve la respuesta como texto.
+     * Usado para endpoints AJAX de la fuente que requieren token CSRF y cookies
+     * de la misma sesión en memoria.
+     *
+     * @throws IOException si la petición falla o si el código HTTP no es 2xx.
+     */
+    @Throws(IOException::class)
+    fun postForm(
+        url: String,
+        formFields: Map<String, String>,
+        referer: String? = null,
+        userAgent: String = DEFAULT_UA,
+    ): String {
+        val body = FormBody.Builder()
+            .apply {
+                formFields.forEach { (key, value) -> add(key, value) }
+            }
+            .build()
+        val requestBuilder = Request.Builder()
+            .url(url)
+            .header("User-Agent", userAgent)
+            .header("Accept", "application/json, text/javascript, */*; q=0.01")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .post(body)
+
+        if (!referer.isNullOrBlank()) {
+            requestBuilder.header("Referer", referer)
+        }
+
+        client.newCall(requestBuilder.build()).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("HTTP ${response.code} ${response.message} al solicitar $url")
+            }
+            return response.body?.string()
+                ?: throw IOException("Respuesta sin cuerpo al solicitar $url")
+        }
+    }
+
+    /**
      * Descarga [url] como bytes (p. ej. imágenes) con un límite de tamaño para
      * no comprometer la memoria en dispositivos modestos.
      *
@@ -76,7 +116,7 @@ object HttpClient {
         val requestBuilder = Request.Builder()
             .url(url)
             .header("User-Agent", userAgent)
-            .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+            .header("Accept", "image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5")
             .get()
 
         if (!referer.isNullOrBlank()) {
