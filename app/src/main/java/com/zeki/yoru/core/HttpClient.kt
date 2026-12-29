@@ -1,0 +1,86 @@
+package com.zeki.yoru.core
+
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/**
+ * Cliente HTTP único de la app.
+ * Timeouts cortos (12 s) pensados para redes móviles y cookies en memoria.
+ */
+object HttpClient {
+
+    const val DEFAULT_UA: String =
+        "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+
+    private const val TIMEOUT_SECONDS = 12L
+
+    private val cookieJar = MemoryCookieJar()
+
+    val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .cookieJar(cookieJar)
+        .build()
+
+    /**
+     * Descarga el HTML de [url] y lo devuelve como texto.
+     *
+     * @throws IOException si la petición falla o si el código HTTP no es 2xx.
+     */
+    @Throws(IOException::class)
+    fun fetchHtml(
+        url: String,
+        referer: String? = null,
+        userAgent: String = DEFAULT_UA,
+    ): String {
+        val requestBuilder = Request.Builder()
+            .url(url)
+            .header("User-Agent", userAgent)
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .get()
+
+        if (!referer.isNullOrBlank()) {
+            requestBuilder.header("Referer", referer)
+        }
+
+        client.newCall(requestBuilder.build()).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("HTTP ${response.code} ${response.message} al solicitar $url")
+            }
+            return response.body?.string()
+                ?: throw IOException("Respuesta sin cuerpo al solicitar $url")
+        }
+    }
+
+    /** CookieJar simple en memoria, indexado por host. */
+    private class MemoryCookieJar : CookieJar {
+
+        private val cookiesByHost = mutableMapOf<String, MutableList<Cookie>>()
+
+        @Synchronized
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            val stored = cookiesByHost.getOrPut(url.host) { mutableListOf() }
+            val now = System.currentTimeMillis()
+            for (cookie in cookies) {
+                if (cookie.expiresAt <= now) continue
+                stored.removeAll { it.name == cookie.name && it.path == cookie.path }
+                stored.add(cookie)
+            }
+        }
+
+        @Synchronized
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            val stored = cookiesByHost[url.host] ?: return emptyList()
+            val now = System.currentTimeMillis()
+            stored.removeAll { it.expiresAt <= now }
+            return stored.filter { it.matches(url) }
+        }
+    }
+}
