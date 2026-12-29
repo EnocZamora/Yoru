@@ -1,0 +1,22 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Salidas
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Carpeta local de skills (no forma parte de la app)
+/Skills/
