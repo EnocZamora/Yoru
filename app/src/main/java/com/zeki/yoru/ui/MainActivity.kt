@@ -34,6 +34,9 @@ class MainActivity : AppCompatActivity() {
                 refreshSources()
             },
             onDelete = { source -> confirmDelete(source) },
+            onSearch = { source ->
+                startActivity(SearchActivity.newIntent(this, source))
+            },
         )
 
         binding.sourcesRecyclerView.layoutManager = LinearLayoutManager(this)

@@ -59,10 +59,21 @@
             android:contentDescription="@string/toggle_source" />
 
         <ImageButton
+            android:id="@+id/searchSourceButton"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="2dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/search_source"
+            android:padding="8dp"
+            android:src="@android:drawable/ic_menu_search"
+            app:tint="@color/yoru_text_primary" />
+
+        <ImageButton
             android:id="@+id/deleteSourceButton"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:layout_marginStart="4dp"
+            android:layout_marginStart="2dp"
             android:alpha="0.75"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/delete_source"

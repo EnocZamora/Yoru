@@ -12,6 +12,7 @@ class SourceAdapter(
     private val onEdit: (Source) -> Unit,
     private val onToggle: (Source) -> Unit,
     private val onDelete: (Source) -> Unit,
+    private val onSearch: (Source) -> Unit,
 ) : ListAdapter<Source, SourceAdapter.SourceViewHolder>(DiffCallback) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SourceViewHolder {
@@ -42,6 +43,7 @@ class SourceAdapter(
             }
 
             binding.root.setOnClickListener { onEdit(source) }
+            binding.searchSourceButton.setOnClickListener { onSearch(source) }
             binding.deleteSourceButton.setOnClickListener { onDelete(source) }
         }
     }

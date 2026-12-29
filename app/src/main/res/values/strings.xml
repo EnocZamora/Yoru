@@ -21,4 +21,31 @@
     <string name="error_name_required">El nombre es obligatorio.</string>
     <string name="error_base_url_invalid">La URL base debe empezar por http:// o https://.</string>
     <string name="error_search_template_required">La plantilla de búsqueda es obligatoria.</string>
+
+    <string name="search">Buscar</string>
+    <string name="search_source">Buscar en esta fuente</string>
+    <string name="search_hint">Buscar…</string>
+    <string name="error_empty_query">Escribe algo para buscar.</string>
+    <string name="no_results">Sin resultados.</string>
+    <string name="error_search">No se pudo completar la búsqueda: %1$s</string>
+    <string name="unknown_error">error desconocido</string>
+
+    <string name="back">Volver</string>
+    <string name="episodes">EPISODIOS</string>
+    <string name="no_episodes">No hay episodios disponibles.</string>
+    <string name="no_synopsis">Sin sinopsis disponible.</string>
+    <string name="error_media">No se pudo cargar la información: %1$s</string>
+
+    <string name="searching_servers">Buscando servidores…</string>
+    <string name="episode_servers">Servidores de %1$s</string>
+    <string name="no_servers_title">Sin servidores</string>
+    <string name="no_servers_message">No se encontraron servidores para este episodio.</string>
+    <string name="error_servers_title">Error al buscar servidores</string>
+    <string name="error_servers">No se pudieron obtener los servidores: %1$s</string>
+    <string name="needs_extraction_title">Extracción adicional</string>
+    <string name="needs_extraction_message">Este servidor requiere extracción adicional.</string>
+    <string name="direct_video_title">Video directo</string>
+    <string name="direct_video_hls">HLS (.m3u8)</string>
+    <string name="direct_video_file">Archivo directo</string>
+    <string name="close">Cerrar</string>
 </resources>
