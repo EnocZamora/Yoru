@@ -157,12 +157,12 @@ class MediaDetailActivity : AppCompatActivity() {
         val names = servers.map { it.name }.toTypedArray()
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.episode_servers, episode.title))
-            .setItems(names) { _, which -> onServerSelected(servers[which]) }
+            .setItems(names) { _, which -> onServerSelected(episode, servers[which]) }
             .setNegativeButton(R.string.close, null)
             .show()
     }
 
-    private fun onServerSelected(server: VideoServer) {
+    private fun onServerSelected(episode: Episode, server: VideoServer) {
         lifecycleScope.launch {
             val video = try {
                 extractor.resolveVideo(server)
@@ -179,16 +179,16 @@ class MediaDetailActivity : AppCompatActivity() {
                     .setPositiveButton(R.string.close, null)
                     .show()
             } else {
-                val type = if (video.isHls) {
-                    getString(R.string.direct_video_hls)
-                } else {
-                    getString(R.string.direct_video_file)
+                val title = episode.title.ifBlank {
+                    binding.mediaTitle.text?.toString().orEmpty()
                 }
-                MaterialAlertDialogBuilder(this@MediaDetailActivity)
-                    .setTitle(R.string.direct_video_title)
-                    .setMessage("$type\n\n${video.url}")
-                    .setPositiveButton(R.string.close, null)
-                    .show()
+                startActivity(
+                    PlayerActivity.newIntent(
+                        context = this@MediaDetailActivity,
+                        title = title,
+                        videoSource = video,
+                    ),
+                )
             }
         }
     }

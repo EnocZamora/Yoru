@@ -27,6 +27,13 @@
             android:name=".ui.MediaDetailActivity"
             android:exported="false"
             android:parentActivityName=".ui.SearchActivity" />
+
+        <activity
+            android:name=".ui.PlayerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:parentActivityName=".ui.MediaDetailActivity"
+            android:theme="@style/Theme.Yoru" />
     </application>
 
 </manifest>
