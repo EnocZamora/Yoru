@@ -6,4 +6,6 @@
     <color name="yoru_text_primary">#F3ECE1</color>
     <color name="yoru_text_secondary">#9A9AA2</color>
     <color name="yoru_error">#E57373</color>
+    <color name="yoru_overlay">#CC0B0B0D</color>
+    <color name="yoru_notice_bg">#E617171A</color>
 </resources>

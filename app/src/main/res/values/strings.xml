@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Yoru</string>
     <string name="sources_subtitle">Fuentes</string>
+    <string name="home_subtitle">Reproductor ligero y fuentes modulares</string>
     <string name="empty_sources">No hay fuentes aún. Toca + para agregar una.</string>
 
     <string name="add_source">Agregar fuente</string>
@@ -29,12 +30,45 @@
     <string name="no_results">Sin resultados.</string>
     <string name="error_search">No se pudo completar la búsqueda: %1$s</string>
     <string name="unknown_error">error desconocido</string>
+    <string name="suggestion_recent">Reciente</string>
+    <string name="suggestion_library">Biblioteca</string>
 
     <string name="back">Volver</string>
     <string name="episodes">EPISODIOS</string>
     <string name="no_episodes">No hay episodios disponibles.</string>
     <string name="no_synopsis">Sin sinopsis disponible.</string>
     <string name="error_media">No se pudo cargar la información: %1$s</string>
+
+    <string name="favorite">Favorito</string>
+    <string name="watch_later">Ver después</string>
+    <string name="library_title">Biblioteca</string>
+    <string name="section_sources">Fuentes</string>
+    <string name="filter_all">Todos</string>
+    <string name="filter_watch_later">Ver después</string>
+    <string name="filter_favorites">Favoritos</string>
+    <string name="library_empty_all">Tu biblioteca está vacía. Marca un anime como Favorito o Ver después desde su ficha.</string>
+    <string name="library_empty_watch_later">No tienes animes en Ver después.</string>
+    <string name="library_empty_favorites">No tienes favoritos aún.</string>
+    <string name="library_badge_favorite">Favorito</string>
+    <string name="library_badge_watch_later">Ver después</string>
+
+    <string name="open_user">Abrir usuario</string>
+    <string name="user_title">Usuario</string>
+    <string name="user_guest">Invitado</string>
+    <string name="user_subtitle">Sin cuentas ni inicio de sesión. Solo tu etiqueta y tu biblioteca.</string>
+    <string name="user_label_title">Etiqueta</string>
+    <string name="user_label_hint">Tu etiqueta (opcional)</string>
+    <string name="data_saver_title">Ahorro de datos</string>
+    <string name="data_saver_description">Reduce la carga de portadas, limita la calidad del video en Media3 y bloquea anuncios, trackers y recursos secundarios en el reproductor web.</string>
+    <string name="data_saver_off">Desactivado</string>
+    <string name="data_saver_cellular">Solo datos móviles</string>
+    <string name="data_saver_always">Siempre</string>
+    <string name="about_title">Info</string>
+    <string name="about_version">Yoru · Versión %1$s</string>
+    <string name="about_creator">Hecho por Ezequiel</string>
+    <string name="about_message">Espero que te sirva y te ayude.</string>
+    <string name="legal_title">Descargo de responsabilidad</string>
+    <string name="legal_disclaimer">Yoru es un cliente/reproductor experimental enfocado en reproducción web móvil y arquitectura modular de fuentes, y no aloja, sube, indexa ni distribuye archivos multimedia.\n\nLas fuentes y URLs son configurables por el usuario, quien es responsable de cumplir las leyes y términos aplicables de su jurisdicción.\n\nEl autor (Ezequiel) no asume responsabilidad por el uso indebido de terceros ni por la disponibilidad o legalidad de sitios externos.</string>
 
     <string name="searching_servers">Buscando servidores…</string>
     <string name="episode_servers">Servidores de %1$s</string>
@@ -47,6 +81,8 @@
     <string name="open_web_player">Abrir reproductor web</string>
     <string name="web_player">Reproductor web</string>
     <string name="web_player_error">No se pudo cargar el reproductor web.</string>
+    <string name="web_notice_quality">La calidad del embed depende del servidor.</string>
+    <string name="web_notice_quality_saver">Ahorro de datos activo · La calidad del embed depende del servidor.</string>
     <string name="direct_video_title">Video directo</string>
     <string name="direct_video_hls">HLS (.m3u8)</string>
     <string name="direct_video_file">Archivo directo</string>

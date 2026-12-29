@@ -20,6 +20,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zeki.yoru.R
 import com.zeki.yoru.core.CoverLoader
 import com.zeki.yoru.core.Episode
+import com.zeki.yoru.core.LibraryStorage
 import com.zeki.yoru.core.MediaInfo
 import com.zeki.yoru.core.Source
 import com.zeki.yoru.core.VideoServer
@@ -38,7 +39,13 @@ class MediaDetailActivity : AppCompatActivity() {
     private lateinit var source: Source
     private lateinit var extractor: JkAnimeExtractor
     private lateinit var episodeAdapter: EpisodeAdapter
+    private lateinit var libraryStorage: LibraryStorage
     private var serversJob: Job? = null
+    private var mediaUrl: String = ""
+    private var currentTitle: String = ""
+    private var currentCoverUrl: String? = null
+    private var isFavorite: Boolean = false
+    private var isWatchLater: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,16 +55,30 @@ class MediaDetailActivity : AppCompatActivity() {
             return
         }
         source = args.source
+        mediaUrl = args.mediaUrl
 
         binding = ActivityMediaDetailBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        libraryStorage = LibraryStorage(this)
         extractor = JkAnimeExtractor(source)
 
         binding.backButton.setOnClickListener { finish() }
         val initialTitle = cleanSeoTitle(args.title).ifBlank { source.name }
+        currentTitle = initialTitle
+        currentCoverUrl = args.coverUrl
         binding.detailHeader.text = initialTitle
         binding.mediaTitle.text = initialTitle
+
+        val storedEntry = libraryStorage.getAll().firstOrNull { it.mediaUrl == mediaUrl }
+        if (currentCoverUrl.isNullOrBlank()) {
+            currentCoverUrl = storedEntry?.coverUrl
+        }
+        isFavorite = storedEntry?.isFavorite == true
+        isWatchLater = storedEntry?.watchLater == true
+        binding.favoriteButton.setOnClickListener { toggleFavorite() }
+        binding.watchLaterButton.setOnClickListener { toggleWatchLater() }
+        updateLibraryButtons()
 
         episodeAdapter = EpisodeAdapter { episode -> onEpisodeClick(episode) }
         binding.episodesRecyclerView.layoutManager = LinearLayoutManager(this)
@@ -102,10 +123,19 @@ class MediaDetailActivity : AppCompatActivity() {
         val title = cleanSeoTitle(info.title).ifBlank {
             cleanSeoTitle(binding.detailHeader.text?.toString().orEmpty()).ifBlank { source.name }
         }
+        currentTitle = title
+        currentCoverUrl = info.coverUrl?.takeIf { it.isNotBlank() } ?: currentCoverUrl
         binding.mediaTitle.text = title
         binding.detailHeader.text = title
         binding.mediaSynopsis.text = info.synopsis?.trim()?.takeIf { it.isNotEmpty() }
             ?: getString(R.string.no_synopsis)
+
+        if (isFavorite) {
+            libraryStorage.setFavorite(mediaUrl, currentTitle, currentCoverUrl, source, true)
+        }
+        if (isWatchLater) {
+            libraryStorage.setWatchLater(mediaUrl, currentTitle, currentCoverUrl, source, true)
+        }
 
         CoverLoader.load(
             context = this,
@@ -121,6 +151,23 @@ class MediaDetailActivity : AppCompatActivity() {
         } else {
             binding.episodesEmpty.fadeOut()
         }
+    }
+
+    private fun toggleFavorite() {
+        isFavorite = !isFavorite
+        libraryStorage.setFavorite(mediaUrl, currentTitle, currentCoverUrl, source, isFavorite)
+        updateLibraryButtons()
+    }
+
+    private fun toggleWatchLater() {
+        isWatchLater = !isWatchLater
+        libraryStorage.setWatchLater(mediaUrl, currentTitle, currentCoverUrl, source, isWatchLater)
+        updateLibraryButtons()
+    }
+
+    private fun updateLibraryButtons() {
+        binding.favoriteButton.isSelected = isFavorite
+        binding.watchLaterButton.isSelected = isWatchLater
     }
 
     private fun onEpisodeClick(episode: Episode) {
@@ -314,6 +361,7 @@ class MediaDetailActivity : AppCompatActivity() {
             ?: return null
         val mediaUrl = extras.getStringExtra(EXTRA_URL)?.takeIf { it.isNotBlank() } ?: return null
         val title = extras.getStringExtra(EXTRA_TITLE).orEmpty()
+        val coverUrl = extras.getStringExtra(EXTRA_COVER_URL)?.takeIf { it.isNotBlank() }
 
         return DetailArgs(
             source = Source(
@@ -324,6 +372,7 @@ class MediaDetailActivity : AppCompatActivity() {
             ),
             mediaUrl = mediaUrl,
             title = title,
+            coverUrl = coverUrl,
         )
     }
 
@@ -331,6 +380,7 @@ class MediaDetailActivity : AppCompatActivity() {
         val source: Source,
         val mediaUrl: String,
         val title: String,
+        val coverUrl: String?,
     )
 
     companion object {
@@ -342,6 +392,7 @@ class MediaDetailActivity : AppCompatActivity() {
         private const val EXTRA_SEARCH_TEMPLATE = "searchPathTemplate"
         private const val EXTRA_URL = "url"
         private const val EXTRA_TITLE = "title"
+        private const val EXTRA_COVER_URL = "coverUrl"
 
         private val SEO_SUFFIX_REGEX = Regex(
             """(?i)\s*[-–—|]\s*(?:anime\w*|ver\b|online\b|descargar\b|jkanime\b).*$""",
@@ -352,6 +403,7 @@ class MediaDetailActivity : AppCompatActivity() {
             source: Source,
             mediaUrl: String,
             title: String,
+            coverUrl: String? = null,
         ): Intent = Intent(context, MediaDetailActivity::class.java).apply {
             putExtra(EXTRA_ID, source.id)
             putExtra(EXTRA_NAME, source.name)
@@ -359,6 +411,7 @@ class MediaDetailActivity : AppCompatActivity() {
             putExtra(EXTRA_SEARCH_TEMPLATE, source.searchPathTemplate)
             putExtra(EXTRA_URL, mediaUrl)
             putExtra(EXTRA_TITLE, title)
+            if (!coverUrl.isNullOrBlank()) putExtra(EXTRA_COVER_URL, coverUrl)
         }
     }
 }

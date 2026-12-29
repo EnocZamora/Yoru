@@ -11,6 +11,7 @@ private const val EXIT_DURATION_MS = 150L
 /** Fade-in corto usando solo alpha (sin animar propiedades de layout). */
 fun View.fadeIn(durationMs: Long = ENTER_DURATION_MS) {
     animate().cancel()
+    animate().withEndAction(null)
     if (visibility == View.VISIBLE && alpha >= 1f) return
     if (visibility != View.VISIBLE) {
         alpha = 0f
@@ -36,6 +37,7 @@ fun View.fadeOut(
         return
     }
     animate().cancel()
+    animate().withEndAction(null)
     animate()
         .alpha(0f)
         .setDuration(durationMs)

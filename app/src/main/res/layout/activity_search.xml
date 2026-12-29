@@ -94,6 +94,18 @@
             android:textColor="@color/yoru_error"
             android:textSize="13sp"
             android:visibility="gone" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/suggestionsRecyclerView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/yoru_bg"
+            android:clickable="true"
+            android:clipToPadding="false"
+            android:focusable="true"
+            android:paddingTop="4dp"
+            android:paddingBottom="24dp"
+            android:visibility="gone" />
     </FrameLayout>
 
 </LinearLayout>

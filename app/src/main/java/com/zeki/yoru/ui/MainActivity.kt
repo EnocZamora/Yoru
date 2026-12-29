@@ -1,12 +1,16 @@
 package com.zeki.yoru.ui
 
 import android.content.DialogInterface
+import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zeki.yoru.R
+import com.zeki.yoru.core.LibraryEntry
+import com.zeki.yoru.core.LibraryStorage
 import com.zeki.yoru.core.Source
 import com.zeki.yoru.core.SourceStorage
 import com.zeki.yoru.databinding.ActivityMainBinding
@@ -17,7 +21,10 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var storage: SourceStorage
+    private lateinit var libraryStorage: LibraryStorage
     private lateinit var adapter: SourceAdapter
+    private lateinit var libraryAdapter: LibraryAdapter
+    private var libraryFilter: LibraryFilter = LibraryFilter.ALL
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,6 +32,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         storage = SourceStorage(this)
+        libraryStorage = LibraryStorage(this)
 
         adapter = SourceAdapter(
             onEdit = { source -> showSourceDialog(source) },
@@ -38,16 +46,35 @@ class MainActivity : AppCompatActivity() {
             },
         )
 
+        libraryAdapter = LibraryAdapter(
+            scope = lifecycleScope,
+            onClick = { entry -> openLibraryEntry(entry) },
+        )
+
+        binding.libraryRecyclerView.layoutManager = LinearLayoutManager(this)
+        binding.libraryRecyclerView.adapter = libraryAdapter
         binding.sourcesRecyclerView.layoutManager = LinearLayoutManager(this)
         binding.sourcesRecyclerView.adapter = adapter
         binding.addSourceFab.setOnClickListener { showSourceDialog(null) }
+        binding.userButton.setOnClickListener {
+            startActivity(Intent(this, UserActivity::class.java))
+        }
+        binding.filterAll.setOnClickListener { setLibraryFilter(LibraryFilter.ALL) }
+        binding.filterWatchLater.setOnClickListener {
+            setLibraryFilter(LibraryFilter.WATCH_LATER)
+        }
+        binding.filterFavorites.setOnClickListener {
+            setLibraryFilter(LibraryFilter.FAVORITES)
+        }
 
         refreshSources()
+        refreshLibrary()
     }
 
     override fun onResume() {
         super.onResume()
         refreshSources()
+        refreshLibrary()
     }
 
     private fun refreshSources() {
@@ -58,6 +85,50 @@ class MainActivity : AppCompatActivity() {
         } else {
             binding.emptyState.fadeOut()
         }
+    }
+
+    private fun setLibraryFilter(filter: LibraryFilter) {
+        libraryFilter = filter
+        refreshLibrary()
+    }
+
+    private fun refreshLibrary() {
+        val entries = libraryStorage.getAll()
+        val filtered = when (libraryFilter) {
+            LibraryFilter.ALL -> entries
+            LibraryFilter.WATCH_LATER -> entries.filter { it.watchLater }
+            LibraryFilter.FAVORITES -> entries.filter { it.isFavorite }
+        }
+        libraryAdapter.submitList(filtered)
+
+        binding.filterAll.isSelected = libraryFilter == LibraryFilter.ALL
+        binding.filterWatchLater.isSelected = libraryFilter == LibraryFilter.WATCH_LATER
+        binding.filterFavorites.isSelected = libraryFilter == LibraryFilter.FAVORITES
+
+        if (filtered.isEmpty()) {
+            binding.libraryEmpty.text = getString(
+                when (libraryFilter) {
+                    LibraryFilter.ALL -> R.string.library_empty_all
+                    LibraryFilter.WATCH_LATER -> R.string.library_empty_watch_later
+                    LibraryFilter.FAVORITES -> R.string.library_empty_favorites
+                },
+            )
+            binding.libraryEmpty.fadeIn()
+        } else {
+            binding.libraryEmpty.fadeOut()
+        }
+    }
+
+    private fun openLibraryEntry(entry: LibraryEntry) {
+        startActivity(
+            MediaDetailActivity.newIntent(
+                context = this,
+                source = entry.toSource(),
+                mediaUrl = entry.mediaUrl,
+                title = entry.title,
+                coverUrl = entry.coverUrl,
+            ),
+        )
     }
 
     private fun showSourceDialog(existing: Source?) {
@@ -152,5 +223,11 @@ class MainActivity : AppCompatActivity() {
             .create()
         dialog.show()
         dialog.animateIn()
+    }
+
+    private enum class LibraryFilter {
+        ALL,
+        WATCH_LATER,
+        FAVORITES,
     }
 }

@@ -144,6 +144,10 @@ object CoverLoader {
         }
 
         if (bitmap == null) {
+            if (AppSettings.isDataSaverActive(context)) {
+                Log.d(TAG, "Ahorro de datos activo: se omite la descarga de portada")
+                return null
+            }
             val downloaded = try {
                 HttpClient.fetchBytes(url, referer = referer)
             } catch (e: CancellationException) {

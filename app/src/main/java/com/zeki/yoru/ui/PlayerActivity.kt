@@ -3,6 +3,7 @@ package com.zeki.yoru.ui
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -19,7 +20,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.zeki.yoru.R
+import com.zeki.yoru.core.AppSettings
 import com.zeki.yoru.core.HttpClient
 import com.zeki.yoru.core.VideoSource
 import com.zeki.yoru.databinding.ActivityPlayerBinding
@@ -121,7 +124,24 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun initializePlayer() {
-        val exoPlayer = ExoPlayer.Builder(this).build()
+        val trackSelector = DefaultTrackSelector(this)
+        if (AppSettings.isDataSaverActive(this)) {
+            trackSelector.setParameters(
+                trackSelector.buildUponParameters()
+                    .setMaxVideoSize(SAVER_MAX_WIDTH, SAVER_MAX_HEIGHT)
+                    .setMaxVideoBitrate(SAVER_MAX_VIDEO_BITRATE)
+                    .build(),
+            )
+            Log.d(
+                TAG,
+                "Ahorro de datos activo: límite ${SAVER_MAX_WIDTH}x$SAVER_MAX_HEIGHT " +
+                    "y ${SAVER_MAX_VIDEO_BITRATE} bps",
+            )
+        }
+
+        val exoPlayer = ExoPlayer.Builder(this)
+            .setTrackSelector(trackSelector)
+            .build()
         binding.playerView.player = exoPlayer
         exoPlayer.addListener(playerListener)
 
@@ -178,6 +198,11 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val TAG = "PlayerActivity"
+        private const val SAVER_MAX_WIDTH = 854
+        private const val SAVER_MAX_HEIGHT = 480
+        private const val SAVER_MAX_VIDEO_BITRATE = 1_200_000
+
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_VIDEO_URL = "videoUrl"
         private const val EXTRA_IS_HLS = "isHls"

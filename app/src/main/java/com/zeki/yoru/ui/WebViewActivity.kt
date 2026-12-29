@@ -4,19 +4,32 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.zeki.yoru.R
+import com.zeki.yoru.core.AppSettings
 import com.zeki.yoru.core.HttpClient
+import com.zeki.yoru.core.WebDataSaver
 import com.zeki.yoru.databinding.ActivityWebviewBinding
+import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.atomic.AtomicInteger
 
 class WebViewActivity : AppCompatActivity() {
 
@@ -24,54 +37,114 @@ class WebViewActivity : AppCompatActivity() {
     private var pageUrl: String = ""
     private var referer: String? = null
     private var userAgent: String = HttpClient.DEFAULT_UA
+    private var dataSaverActive: Boolean = false
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val documentHosts = CopyOnWriteArraySet<String>()
+    private val blockedRequests = AtomicInteger(0)
+
+    @Volatile
+    private var pageHost: String? = null
+
+    private var topBarVisible = true
+    private var fullscreenView: View? = null
+    private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+
+    private var touchDownX = 0f
+    private var touchDownY = 0f
+    private var touchDownTime = 0L
+    private var touchSlop = 0
+
+    private val hideTopBarRunnable = Runnable { hideTopBar() }
+    private val hideNoticeRunnable = Runnable { binding.webNotice.fadeOut(150L) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityWebviewBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        dataSaverActive = AppSettings.isDataSaverActive(this)
+        touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+
         pageUrl = intent.getStringExtra(EXTRA_URL)?.trim().orEmpty()
         referer = intent.getStringExtra(EXTRA_REFERER)
         userAgent = intent.getStringExtra(EXTRA_USER_AGENT)
             ?.takeIf { it.isNotBlank() }
             ?: HttpClient.DEFAULT_UA
+
+        WebDataSaver.hostKey(Uri.parse(pageUrl).host)?.let { host ->
+            pageHost = host
+            documentHosts.add(host)
+        }
+
         val title = intent.getStringExtra(EXTRA_TITLE)?.trim().orEmpty()
         binding.webTitle.text = title.ifBlank { hostOf(pageUrl) ?: getString(R.string.web_player) }
+        binding.webNotice.text = getString(
+            if (dataSaverActive) R.string.web_notice_quality_saver
+            else R.string.web_notice_quality,
+        )
 
-        binding.backButton.setOnClickListener { finish() }
+        binding.backButton.setOnClickListener {
+            if (fullscreenView != null) exitFullscreen() else finish()
+        }
+        binding.topBar.setOnTouchListener { _, _ ->
+            if (topBarVisible) scheduleTopBarHide()
+            false
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (binding.webView.canGoBack()) {
-                    binding.webView.goBack()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+                when {
+                    fullscreenView != null -> exitFullscreen()
+                    binding.webView.canGoBack() -> {
+                        binding.webView.goBack()
+                        showTopBar(autoHide = true)
+                    }
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
                 }
             }
         })
 
         configureWebView()
+        configureGestures()
 
         if (pageUrl.isBlank()) {
+            showTopBar(autoHide = false)
             showError()
         } else {
+            showTopBar(autoHide = true)
+            showNoticeTemporarily()
             loadPage(pageUrl)
         }
     }
 
     override fun onPause() {
         super.onPause()
+        handler.removeCallbacks(hideTopBarRunnable)
+        handler.removeCallbacks(hideNoticeRunnable)
         if (::binding.isInitialized) binding.webView.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::binding.isInitialized) binding.webView.onResume()
+        if (::binding.isInitialized) {
+            binding.webView.onResume()
+            if (fullscreenView == null) showTopBar(autoHide = true)
+        }
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         if (::binding.isInitialized) {
+            binding.topBar.animate().cancel()
+            binding.webNotice.animate().cancel()
+            binding.webProgress.animate().cancel()
+            binding.webError.animate().cancel()
+            binding.fullscreenContainer.removeAllViews()
             binding.webView.apply {
+                setOnTouchListener(null)
                 stopLoading()
                 loadUrl("about:blank")
                 webChromeClient = null
@@ -83,6 +156,8 @@ class WebViewActivity : AppCompatActivity() {
                 destroy()
             }
         }
+        fullscreenView = null
+        fullscreenCallback = null
         super.onDestroy()
     }
 
@@ -104,6 +179,7 @@ class WebViewActivity : AppCompatActivity() {
         settings.userAgentString = userAgent
         settings.builtInZoomControls = false
         settings.displayZoomControls = false
+        settings.cacheMode = WebSettings.LOAD_DEFAULT
 
         binding.webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -111,21 +187,59 @@ class WebViewActivity : AppCompatActivity() {
                 if (newProgress in 1..99) {
                     binding.webProgress.fadeIn(120L)
                 } else if (newProgress >= 100) {
-                    binding.webProgress.fadeOut(120L)
+                    binding.webProgress.fadeOut(120L, keepSpace = true)
                 }
+            }
+
+            override fun onShowCustomView(
+                view: View?,
+                callback: WebChromeClient.CustomViewCallback?,
+            ) {
+                if (view == null) return
+                if (fullscreenView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                fullscreenView = view
+                fullscreenCallback = callback
+                hideTopBar()
+                handler.removeCallbacks(hideNoticeRunnable)
+                binding.webNotice.fadeOut(120L)
+                binding.fullscreenContainer.removeAllViews()
+                binding.fullscreenContainer.addView(
+                    view,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+                binding.fullscreenContainer.alpha = 1f
+                binding.fullscreenContainer.visibility = View.VISIBLE
+            }
+
+            override fun onHideCustomView() {
+                exitFullscreen()
             }
         }
 
         binding.webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                WebDataSaver.hostKey(url?.let { Uri.parse(it).host })?.let { host ->
+                    pageHost = host
+                    documentHosts.add(host)
+                }
                 binding.webError.fadeOut()
                 binding.webProgress.progress = 0
                 binding.webProgress.fadeIn(120L)
+                showTopBar(autoHide = true)
+                showNoticeTemporarily()
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
-                binding.webProgress.fadeOut(120L)
+                binding.webProgress.fadeOut(120L, keepSpace = true)
                 binding.webError.fadeOut()
+                showTopBar(autoHide = true)
+                showNoticeTemporarily()
             }
 
             @Suppress("DEPRECATION")
@@ -137,6 +251,7 @@ class WebViewActivity : AppCompatActivity() {
                 if (request == null || request.isForMainFrame) {
                     Log.w(TAG, "Error WebView: ${error?.description} url=${request?.url}")
                     showError()
+                    showTopBar(autoHide = false)
                 }
             }
 
@@ -155,7 +270,104 @@ class WebViewActivity : AppCompatActivity() {
                     }
                 }
             }
+
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): WebResourceResponse? {
+                val req = request ?: return null
+                val uri = req.url ?: return null
+                val hostKey = WebDataSaver.hostKey(uri.host)
+                val dest = WebDataSaver.headerValue(req, "Sec-Fetch-Dest")
+                if (!hostKey.isNullOrBlank() &&
+                    (req.isForMainFrame || dest == "document" || dest == "iframe")
+                ) {
+                    documentHosts.add(hostKey)
+                    if (req.isForMainFrame) pageHost = hostKey
+                }
+                if (WebDataSaver.shouldBlock(req, dataSaverActive, pageHost, documentHosts)) {
+                    val count = blockedRequests.incrementAndGet()
+                    if (count <= 8 || count % 30 == 0) {
+                        Log.d(
+                            TAG,
+                            "DataSaver bloqueó $count peticiones; última=${uri.host}${uri.path.orEmpty()}",
+                        )
+                    }
+                    return WebDataSaver.emptyResponse()
+                }
+                return null
+            }
         }
+    }
+
+    private fun configureGestures() {
+        binding.webView.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    touchDownX = event.x
+                    touchDownY = event.y
+                    touchDownTime = SystemClock.uptimeMillis()
+                    if (topBarVisible) scheduleTopBarHide()
+                }
+                MotionEvent.ACTION_UP -> {
+                    val dx = event.x - touchDownX
+                    val dy = event.y - touchDownY
+                    val elapsed = SystemClock.uptimeMillis() - touchDownTime
+                    val slop = touchSlop.toFloat()
+                    if (elapsed < TAP_TIMEOUT_MS && dx * dx + dy * dy <= slop * slop) {
+                        if (fullscreenView == null) toggleTopBar()
+                    }
+                }
+            }
+            false
+        }
+    }
+
+    private fun showTopBar(autoHide: Boolean) {
+        if (fullscreenView != null) return
+        topBarVisible = true
+        binding.topBar.fadeIn(150L)
+        if (autoHide) {
+            scheduleTopBarHide()
+        } else {
+            handler.removeCallbacks(hideTopBarRunnable)
+        }
+    }
+
+    private fun scheduleTopBarHide() {
+        handler.removeCallbacks(hideTopBarRunnable)
+        if (fullscreenView == null && topBarVisible) {
+            handler.postDelayed(hideTopBarRunnable, AUTO_HIDE_DELAY_MS)
+        }
+    }
+
+    private fun hideTopBar() {
+        handler.removeCallbacks(hideTopBarRunnable)
+        if (!topBarVisible) return
+        topBarVisible = false
+        binding.topBar.fadeOut(150L, keepSpace = true)
+    }
+
+    private fun toggleTopBar() {
+        if (topBarVisible) hideTopBar() else showTopBar(autoHide = true)
+    }
+
+    private fun showNoticeTemporarily() {
+        if (fullscreenView != null) return
+        handler.removeCallbacks(hideNoticeRunnable)
+        binding.webNotice.fadeIn(180L)
+        handler.postDelayed(hideNoticeRunnable, NOTICE_DURATION_MS)
+    }
+
+    private fun exitFullscreen() {
+        val callback = fullscreenCallback
+        fullscreenView = null
+        fullscreenCallback = null
+        binding.fullscreenContainer.removeAllViews()
+        binding.fullscreenContainer.visibility = View.GONE
+        binding.fullscreenContainer.alpha = 1f
+        callback?.onCustomViewHidden()
+        showTopBar(autoHide = true)
     }
 
     private fun loadPage(url: String) {
@@ -166,13 +378,13 @@ class WebViewActivity : AppCompatActivity() {
     }
 
     private fun showError() {
-        binding.webProgress.fadeOut(120L)
+        binding.webProgress.fadeOut(120L, keepSpace = true)
         binding.webError.text = getString(R.string.web_player_error)
         binding.webError.fadeIn()
     }
 
     private fun hostOf(url: String): String? = runCatching {
-        android.net.Uri.parse(url).host?.takeIf { it.isNotBlank() }
+        Uri.parse(url).host?.takeIf { it.isNotBlank() }
     }.getOrNull()
 
     companion object {
@@ -181,6 +393,9 @@ class WebViewActivity : AppCompatActivity() {
         private const val EXTRA_URL = "url"
         private const val EXTRA_REFERER = "referer"
         private const val EXTRA_USER_AGENT = "userAgent"
+        private const val AUTO_HIDE_DELAY_MS = 3_500L
+        private const val NOTICE_DURATION_MS = 6_500L
+        private const val TAP_TIMEOUT_MS = 300L
 
         fun newIntent(
             context: Context,
