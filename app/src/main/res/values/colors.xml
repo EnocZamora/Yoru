@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="yoru_bg">#0B0B0D</color>
+    <color name="yoru_surface">#17171A</color>
+    <color name="yoru_border">#2A2A2F</color>
+    <color name="yoru_text_primary">#F3ECE1</color>
+    <color name="yoru_text_secondary">#9A9AA2</color>
+    <color name="yoru_error">#E57373</color>
+</resources>

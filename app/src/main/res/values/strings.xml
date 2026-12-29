@@ -1,4 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Yoru</string>
+    <string name="sources_subtitle">Fuentes</string>
+    <string name="empty_sources">No hay fuentes aún. Toca + para agregar una.</string>
+
+    <string name="add_source">Agregar fuente</string>
+    <string name="edit_source">Editar fuente</string>
+    <string name="source_name_hint">Nombre</string>
+    <string name="source_base_url_hint">URL base (ej. https://ejemplo.com)</string>
+    <string name="source_search_template_hint">Plantilla de búsqueda (ej. /buscar?q={query})</string>
+    <string name="save">Guardar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="delete">Eliminar</string>
+
+    <string name="delete_source">Eliminar fuente</string>
+    <string name="toggle_source">Activar fuente</string>
+    <string name="delete_source_title">Eliminar fuente</string>
+    <string name="delete_source_message">¿Eliminar "%1$s"?</string>
+
+    <string name="error_name_required">El nombre es obligatorio.</string>
+    <string name="error_base_url_invalid">La URL base debe empezar por http:// o https://.</string>
+    <string name="error_search_template_required">La plantilla de búsqueda es obligatoria.</string>
 </resources>
