@@ -306,6 +306,11 @@ class MainActivity : AppCompatActivity() {
                 getString(R.string.source_resolved_url_preview, resolved)
         }
 
+        var testJob: Job? = null
+        var compatJob: Job? = null
+        var detectJob: Job? = null
+        var searchTestJob: Job? = null
+
         val previewWatcher = { _: Editable? ->
             updatePreview()
             dialogBinding.testResult.visibility = View.GONE
@@ -315,8 +320,200 @@ class MainActivity : AppCompatActivity() {
         dialogBinding.searchTemplateInput.doAfterTextChanged(previewWatcher)
         updatePreview()
 
-        var testJob: Job? = null
-        var compatJob: Job? = null
+        dialogBinding.detectButton.setOnClickListener {
+            val candidate = candidateSource()
+            if (!SourceResolver.isValidBaseUrl(candidate.baseUrl)) {
+                dialogBinding.baseUrlInputLayout.error =
+                    getString(R.string.error_base_url_invalid)
+                return@setOnClickListener
+            }
+            dialogBinding.baseUrlInputLayout.error = null
+            dialogBinding.detectButton.isEnabled = false
+            dialogBinding.detectButton.text = getString(R.string.source_detecting_search)
+            dialogBinding.detectStatus.visibility = View.VISIBLE
+            dialogBinding.detectStatus.text = getString(R.string.source_detecting_search)
+            detectJob?.cancel()
+            detectJob = lifecycleScope.launch {
+                try {
+                    val detection = SourceResolver.detectSearchTemplate(candidate.baseUrl)
+                    if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
+                    dialogBinding.detectButton.isEnabled = true
+                    dialogBinding.detectButton.text = getString(R.string.source_detect_search)
+                    if (detection == null) {
+                        dialogBinding.detectStatus.text =
+                            getString(R.string.source_detect_not_found)
+                        return@launch
+                    }
+                    if (dialogBinding.nameInput.text?.isNullOrBlank() == true) {
+                        val suggested = SourceResolver.suggestedSourceName(candidate.baseUrl)
+                        if (suggested.isNotEmpty()) dialogBinding.nameInput.setText(suggested)
+                    }
+                    val currentTemplate = dialogBinding.searchTemplateInput.text?.toString().orEmpty()
+                    val detected = detection.template
+                    if (currentTemplate.isBlank()) {
+                        dialogBinding.searchTemplateInput.setText(detected)
+                        dialogBinding.searchTemplateInput.setSelection(detected.length)
+                        dialogBinding.detectStatus.text =
+                            getString(R.string.source_detect_found, detected)
+                    } else if (
+                        SourceResolver.normalizeTemplate(currentTemplate) ==
+                        SourceResolver.normalizeTemplate(detected)
+                    ) {
+                        dialogBinding.detectStatus.text =
+                            getString(R.string.source_detect_found, detected)
+                    } else {
+                        dialogBinding.detectStatus.text =
+                            getString(R.string.source_detect_kept_manual, detected)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Detección de búsqueda falló", e)
+                    if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
+                    dialogBinding.detectButton.isEnabled = true
+                    dialogBinding.detectButton.text = getString(R.string.source_detect_search)
+                    dialogBinding.detectStatus.visibility = View.VISIBLE
+                    dialogBinding.detectStatus.text = getString(
+                        R.string.source_detect_error,
+                        e.message ?: getString(R.string.unknown_error),
+                    )
+                }
+            }
+        }
+
+        dialogBinding.searchTestButton.setOnClickListener {
+            val initialCandidate = candidateSource()
+            if (!SourceResolver.isValidBaseUrl(initialCandidate.baseUrl)) {
+                dialogBinding.baseUrlInputLayout.error =
+                    getString(R.string.error_base_url_invalid)
+                return@setOnClickListener
+            }
+            dialogBinding.baseUrlInputLayout.error = null
+            val initialTemplate = dialogBinding.searchTemplateInput.text?.toString().orEmpty()
+            if (initialTemplate.isNotBlank() &&
+                !SourceResolver.isTemplateValid(initialTemplate)
+            ) {
+                dialogBinding.searchTemplateInputLayout.error =
+                    getString(R.string.source_template_missing_placeholder)
+                return@setOnClickListener
+            }
+            dialogBinding.searchTemplateInputLayout.error = null
+            dialogBinding.searchTestButton.isEnabled = false
+            dialogBinding.searchTestButton.text = getString(R.string.source_testing_search)
+            dialogBinding.testResult.visibility = View.VISIBLE
+            dialogBinding.testResult.text = getString(R.string.source_testing_search)
+            searchTestJob?.cancel()
+            searchTestJob = lifecycleScope.launch {
+                try {
+                    var candidate = candidateSource()
+                    if (dialogBinding.searchTemplateInput.text?.toString().isNullOrBlank()) {
+                        val detection = SourceResolver.detectSearchTemplate(candidate.baseUrl)
+                        if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
+                        if (detection == null) {
+                            dialogBinding.searchTemplateInputLayout.error =
+                                getString(R.string.source_detect_not_found)
+                            dialogBinding.testResult.text =
+                                getString(R.string.source_detect_not_found)
+                            return@launch
+                        }
+                        if (dialogBinding.nameInput.text?.isNullOrBlank() == true) {
+                            val suggested = SourceResolver.suggestedSourceName(candidate.baseUrl)
+                            if (suggested.isNotEmpty()) {
+                                dialogBinding.nameInput.setText(suggested)
+                            }
+                        }
+                        dialogBinding.searchTemplateInput.setText(detection.template)
+                        dialogBinding.searchTemplateInput.setSelection(detection.template.length)
+                        dialogBinding.detectStatus.visibility = View.VISIBLE
+                        dialogBinding.detectStatus.text =
+                            getString(R.string.source_detect_found, detection.template)
+                        candidate = candidateSource()
+                    }
+                    val effectiveTemplate =
+                        dialogBinding.searchTemplateInput.text?.toString().orEmpty()
+                    if (!SourceResolver.isTemplateValid(effectiveTemplate)) {
+                        dialogBinding.searchTemplateInputLayout.error =
+                            getString(R.string.source_template_missing_placeholder)
+                        dialogBinding.testResult.text =
+                            getString(R.string.source_test_search_invalid)
+                        return@launch
+                    }
+
+                    val extractor = SourceResolver.createExtractor(candidate)
+                    val results = extractor.search(SEARCH_TEST_QUERY)
+                    if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
+                    if (results.isEmpty()) {
+                        dialogBinding.testResult.text =
+                            getString(R.string.source_test_search_empty)
+                        return@launch
+                    }
+
+                    val first = results.first()
+                    val episodes = try {
+                        extractor.getMediaInfo(first.url).episodes
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Prueba de fuente: detalle falló (${e.message})")
+                        null
+                    }
+                    val detailText = if (episodes == null) {
+                        getString(R.string.source_test_search_detail_missing)
+                    } else {
+                        getString(R.string.source_test_search_detail_ok)
+                    }
+                    val episodeText = when {
+                        episodes == null -> getString(R.string.source_test_search_servers_unavailable)
+                        episodes.isEmpty() -> getString(R.string.source_test_search_no_episodes)
+                        else -> episodes.size.toString()
+                    }
+                    val serverText = if (episodes.isNullOrEmpty()) {
+                        getString(R.string.source_test_search_servers_unavailable)
+                    } else {
+                        val servers = try {
+                            extractor.getVideoServers(episodes.first().url)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Prueba de fuente: servidores falló (${e.message})")
+                            null
+                        }
+                        when {
+                            servers == null -> getString(R.string.source_test_search_servers_unavailable)
+                            servers.isEmpty() -> getString(R.string.source_test_search_servers_none)
+                            else -> servers.size.toString()
+                        }
+                    }
+                    if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
+                    dialogBinding.testResult.visibility = View.VISIBLE
+                    dialogBinding.testResult.text = getString(
+                        R.string.source_test_search_result,
+                        results.size,
+                        first.title,
+                        detailText,
+                        episodeText,
+                        serverText,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Prueba de búsqueda/extractor falló", e)
+                    if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
+                    dialogBinding.testResult.visibility = View.VISIBLE
+                    dialogBinding.testResult.text = getString(
+                        R.string.source_test_search_fail,
+                        e.message ?: getString(R.string.unknown_error),
+                    )
+                } finally {
+                    if (dialog.isShowing && !isFinishing && !isDestroyed) {
+                        dialogBinding.searchTestButton.isEnabled = true
+                        dialogBinding.searchTestButton.text =
+                            getString(R.string.source_test_search)
+                    }
+                }
+            }
+        }
+
         dialogBinding.testButton.setOnClickListener {
             val candidate = candidateSource()
             val rawTemplate = dialogBinding.searchTemplateInput.text?.toString().orEmpty()
@@ -482,6 +679,10 @@ class MainActivity : AppCompatActivity() {
             testJob = null
             compatJob?.cancel()
             compatJob = null
+            detectJob?.cancel()
+            detectJob = null
+            searchTestJob?.cancel()
+            searchTestJob = null
             if (sourceDialog === dialog) sourceDialog = null
         }
         sourceDialog = dialog
@@ -769,5 +970,6 @@ class MainActivity : AppCompatActivity() {
 
     private companion object {
         const val TAG = "MainActivity"
+        const val SEARCH_TEST_QUERY = "anime"
     }
 }

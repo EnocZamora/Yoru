@@ -31,6 +31,12 @@ data class SourceCompatibilityResult(
     val finalUrl: String?,
 )
 
+data class SearchTemplateDetection(
+    val template: String,
+    val queryParam: String,
+    val formAction: String,
+)
+
 /**
  * Cadena de resolución por fuente:
  * adaptador específico (si existe) -> extractor HTML genérico configurable
@@ -200,6 +206,124 @@ object SourceResolver {
         }
         val base = normalizedBaseUrl(baseUrl).toHttpUrlOrNull() ?: return value
         return base.resolve(value)?.toString() ?: value
+    }
+
+    fun suggestedSourceName(rawBaseUrl: String): String {
+        val host = normalizedBaseUrl(rawBaseUrl).toHttpUrlOrNull()?.host
+            ?.lowercase(Locale.ROOT)
+            ?: return ""
+        val label = host.removePrefix("www.").substringBefore('.')
+        if (label.isBlank()) return ""
+        return label.split('-', '_').filter { it.isNotBlank() }.joinToString(" ") { token ->
+            token.replaceFirstChar { char ->
+                if (char.isLowerCase()) char.titlecase(Locale.ROOT) else char.toString()
+            }
+        }
+    }
+
+    /**
+     * Detecta un formulario de búsqueda GET en la portada y devuelve una
+     * plantilla con {query}. No ejecuta JavaScript ni guarda nada.
+     */
+    suspend fun detectSearchTemplate(baseUrl: String): SearchTemplateDetection? =
+        withContext(Dispatchers.IO) {
+            val base = normalizedBaseUrl(baseUrl)
+            if (!isValidBaseUrl(base)) return@withContext null
+            val html = HttpClient.fetchHtml(base, referer = base)
+            val doc = Jsoup.parse(html, base)
+            findSearchTemplate(doc, base)
+        }
+
+    private fun findSearchTemplate(doc: org.jsoup.nodes.Document, baseUrl: String): SearchTemplateDetection? {
+        var best: SearchTemplateDetection? = null
+        var bestScore = 0
+        for (form in doc.select("form")) {
+            val method = form.attr("method").trim().lowercase(Locale.ROOT)
+            if (method.isNotEmpty() && method != "get") continue
+            val rawAction = form.attr("action").trim()
+            if (rawAction.startsWith("javascript:", ignoreCase = true)) continue
+            val resolvedAction = resolveAgainst(baseUrl, rawAction.ifEmpty { baseUrl }) ?: continue
+            if (!resolvedAction.startsWith("http://", ignoreCase = true) &&
+                !resolvedAction.startsWith("https://", ignoreCase = true)
+            ) {
+                continue
+            }
+            if (resolvedAction.toHttpUrlOrNull() == null) continue
+            val formHint = (
+                rawAction + " " + form.id() + " " + form.className() + " " + form.attr("role")
+            ).lowercase(Locale.ROOT)
+            val formLooksSearch = SEARCH_INPUT_HINT_REGEX.containsMatchIn(formHint)
+            for (input in form.select("input")) {
+                val name = input.attr("name").trim()
+                if (name.isEmpty() || name.length > 40) continue
+                val type = input.attr("type").trim().lowercase(Locale.ROOT)
+                if (type in IGNORED_SEARCH_INPUT_TYPES) continue
+                val nameLower = name.lowercase(Locale.ROOT)
+                val idLower = input.id().lowercase(Locale.ROOT)
+                val placeholderLower = input.attr("placeholder").lowercase(Locale.ROOT)
+                val ariaLower = input.attr("aria-label").lowercase(Locale.ROOT)
+                var score = 0
+                if (type == "search") score += 5
+                if (nameLower in SEARCH_PARAM_NAMES) {
+                    score += 5
+                } else if (SEARCH_INPUT_HINT_REGEX.containsMatchIn(nameLower)) {
+                    score += 3
+                }
+                if (SEARCH_INPUT_HINT_REGEX.containsMatchIn(placeholderLower)) score += 2
+                if (SEARCH_INPUT_HINT_REGEX.containsMatchIn(ariaLower)) score += 1
+                if (idLower == "search" || idLower.contains("search") || idLower.contains("buscar")) {
+                    score += 1
+                }
+                if (formLooksSearch) score += 2
+                if (NON_SEARCH_INPUT_HINT_REGEX.containsMatchIn(nameLower) ||
+                    NON_SEARCH_INPUT_HINT_REGEX.containsMatchIn(idLower)
+                ) {
+                    score -= 5
+                }
+                if (type.isEmpty() || type == "text" || type == "search") {
+                    score += 1
+                } else {
+                    score -= 3
+                }
+                if (score < 2 || score <= bestScore) continue
+                val template = buildSearchTemplate(baseUrl, resolvedAction, name) ?: continue
+                bestScore = score
+                best = SearchTemplateDetection(
+                    template = template,
+                    queryParam = name,
+                    formAction = resolvedAction,
+                )
+            }
+        }
+        return best
+    }
+
+    private fun buildSearchTemplate(
+        baseUrl: String,
+        actionUrl: String,
+        inputName: String,
+    ): String? {
+        val action = actionUrl.toHttpUrlOrNull() ?: return null
+        val base = baseUrl.toHttpUrlOrNull()
+        val cleanAction = actionUrl.substringBefore('#')
+        val existingQuery = cleanAction.substringAfter('?', "")
+        val encodedName = Uri.encode(inputName)
+        val parts = existingQuery.split('&').filter { part ->
+            val rawName = part.substringBefore('=')
+            part.isNotBlank() && rawName != encodedName && rawName != inputName
+        }.toMutableList()
+        parts.add("$encodedName={query}")
+        val query = parts.joinToString("&")
+        val sameOrigin = base != null &&
+            base.scheme == action.scheme &&
+            base.host == action.host &&
+            base.port == action.port
+        val basePart = if (sameOrigin) {
+            action.encodedPath.ifEmpty { "/" }
+        } else {
+            cleanAction.substringBefore('?')
+        }
+        return "$basePart?$query"
     }
 
     /**
@@ -389,4 +513,18 @@ object SourceResolver {
             )
         }
     }
+
+    private val SEARCH_INPUT_HINT_REGEX =
+        Regex("""(?i)(search|buscar|búsqueda|busqueda|query|keyword|termino|término|consulta)""")
+    private val NON_SEARCH_INPUT_HINT_REGEX =
+        Regex("""(?i)(token|csrf|nonce|email|password|passwd|user|username|login|captcha|newsletter|subscribe)""")
+    private val SEARCH_PARAM_NAMES = setOf(
+        "q", "s", "search", "query", "buscar", "keyword", "keywords", "k", "term",
+        "termino", "término", "texto",
+    )
+    private val IGNORED_SEARCH_INPUT_TYPES = setOf(
+        "hidden", "submit", "button", "reset", "image", "checkbox", "radio", "file",
+        "password", "email", "tel", "number", "date", "datetime-local", "month",
+        "week", "time", "color", "range",
+    )
 }
