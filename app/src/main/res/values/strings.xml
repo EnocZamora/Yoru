@@ -14,9 +14,21 @@
     <string name="source_adapter_auto">Adaptador: automático</string>
     <string name="source_adapter_label">Adaptador: %1$s</string>
     <string name="source_resolved_url_preview">URL resuelta: %1$s</string>
+    <string name="source_preset_custom">Personalizada</string>
+    <string name="source_preset_search_query">/buscar?q={query}</string>
+    <string name="source_preset_search_s">/?s={query}</string>
+    <string name="source_preset_search_path">/buscar/{query}/</string>
+    <string name="source_preset_media_slug">/media/{slug}</string>
+    <string name="source_template_missing_placeholder">La plantilla debe incluir {query}, {slug} o %s.</string>
+    <string name="source_resolved_url_warning">Advertencia: %1$s</string>
     <string name="source_test_connection">Probar conexión</string>
     <string name="source_testing">Probando conexión…</string>
-    <string name="source_test_result_format">%1$s\nURL solicitada: %2$s\nURL final: %3$s</string>
+    <string name="source_test_result_format">%1$s\nURL solicitada: %2$s\nURL final resuelta: %3$s\nCódigo HTTP: %4$s\nRedirección: %5$s\nIndicio de bloqueo/WAF o JS: %6$s\nAdaptador: %7$s</string>
+    <string name="source_yes">Sí</string>
+    <string name="source_no">No</string>
+    <string name="source_http_none">sin respuesta</string>
+    <string name="source_block_hint_possible">Posible bloqueo/WAF o JS</string>
+    <string name="source_block_hint_none">Sin indicios</string>
     <string name="source_advanced_toggle">Ajustes avanzados (HTML genérico)</string>
     <string name="source_selector_results_hint">Selector de resultados (ej. .item)</string>
     <string name="source_selector_episodes_hint">Selector de episodios (ej. .episodes a)</string>
@@ -105,6 +117,9 @@
     <string name="history_search_title">Historial de búsqueda</string>
     <string name="history_search_empty">Sin búsquedas recientes.</string>
     <string name="history_progress_format">%1$d%% · %2$s</string>
+    <string name="history_progress_unknown_duration">En progreso · %1$s reproducidos · duración desconocida</string>
+    <string name="history_badge_webview">WebView</string>
+    <string name="history_badge_progress">Progreso</string>
     <string name="history_web_view">Visto en reproductor web</string>
     <string name="history_episode_format">Episodio: %1$s</string>
     <string name="history_watched_meta">Completado</string>

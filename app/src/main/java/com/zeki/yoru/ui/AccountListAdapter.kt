@@ -3,9 +3,12 @@ package com.zeki.yoru.ui
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.zeki.yoru.R
 import com.zeki.yoru.core.CoverLoader
 import com.zeki.yoru.databinding.ItemAccountEntryBinding
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +18,8 @@ data class AccountItem(
     val title: String,
     val subtitle: String? = null,
     val meta: String? = null,
+    val badge: String? = null,
+    val badgeEmphasized: Boolean = false,
     val coverUrl: String? = null,
     val referer: String? = null,
     val clickable: Boolean = true,
@@ -51,6 +56,7 @@ class AccountListAdapter(
             binding.accountTitle.text = item.title
             setOptionalText(binding.accountSubtitle, item.subtitle)
             setOptionalText(binding.accountMeta, item.meta)
+            bindBadge(item)
 
             if (item.coverUrl.isNullOrBlank()) {
                 CoverLoader.cancel(binding.accountCover)
@@ -82,7 +88,29 @@ class AccountListAdapter(
             CoverLoader.cancel(binding.accountCover)
         }
 
-        private fun setOptionalText(view: android.widget.TextView, text: String?) {
+        private fun bindBadge(item: AccountItem) {
+            val badge = item.badge
+            if (badge.isNullOrBlank()) {
+                binding.accountBadge.visibility = View.GONE
+                return
+            }
+            val context = binding.root.context
+            binding.accountBadge.text = badge
+            binding.accountBadge.visibility = View.VISIBLE
+            if (item.badgeEmphasized) {
+                binding.accountBadge.setBackgroundResource(R.drawable.bg_badge_solid)
+                binding.accountBadge.setTextColor(
+                    ContextCompat.getColor(context, R.color.yoru_bg),
+                )
+            } else {
+                binding.accountBadge.setBackgroundResource(R.drawable.bg_badge_outline)
+                binding.accountBadge.setTextColor(
+                    ContextCompat.getColor(context, R.color.yoru_text_secondary),
+                )
+            }
+        }
+
+        private fun setOptionalText(view: TextView, text: String?) {
             if (text.isNullOrBlank()) {
                 view.visibility = View.GONE
             } else {

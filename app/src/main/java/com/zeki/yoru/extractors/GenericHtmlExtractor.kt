@@ -35,6 +35,7 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
         if (query.isBlank()) return@withContext emptyList()
         runCatching {
             val url = SourceResolver.buildSearchUrl(source, query)
+            if (url.isBlank()) return@runCatching emptyList<SearchResult>()
             val pages = fetchPages(url, maxPages = MAX_SEARCH_PAGES, referer = source.baseUrl)
             val results = LinkedHashMap<String, SearchResult>()
             for ((pageUrl, doc) in pages) {

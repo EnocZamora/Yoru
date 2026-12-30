@@ -40,6 +40,7 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         if (query.isBlank()) return@withContext emptyList()
 
         val url = SourceResolver.buildSearchUrl(source, query)
+        if (url.isBlank()) return@withContext emptyList()
         val html = HttpClient.fetchHtml(url, referer = source.baseUrl)
         runCatching { parseSearch(html, url) }.getOrDefault(emptyList())
     }

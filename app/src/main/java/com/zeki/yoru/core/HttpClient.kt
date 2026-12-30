@@ -9,6 +9,7 @@ import okhttp3.Request
 import kotlinx.coroutines.CancellationException
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class HttpProbeResult(
@@ -16,6 +17,8 @@ data class HttpProbeResult(
     val finalUrl: String?,
     val contentType: String?,
     val elapsedMs: Long,
+    val redirected: Boolean,
+    val blockedHint: Boolean,
     val error: String?,
 )
 
@@ -31,6 +34,21 @@ object HttpClient {
 
     private const val TIMEOUT_SECONDS = 12L
     private const val MAX_BYTES_RESPONSE = 8 * 1024 * 1024
+    private const val PROBE_PREVIEW_BYTES = 4096L
+
+    private val BLOCK_BODY_HINTS = listOf(
+        "just a moment",
+        "cf-chl",
+        "challenge-platform",
+        "captcha",
+        "access denied",
+        "attention required",
+        "request blocked",
+        "enable javascript",
+        "javascript is required",
+        "javascript disabled",
+        "waf",
+    )
 
     private val cookieJar = MemoryCookieJar()
 
@@ -181,11 +199,23 @@ object HttpClient {
                 requestBuilder.header("Referer", referer)
             }
             client.newCall(requestBuilder.build()).execute().use { response ->
+                val bodyPreview = runCatching {
+                    response.peekBody(PROBE_PREVIEW_BYTES).string()
+                }.getOrDefault("").lowercase(Locale.ROOT)
+                val server = response.header("Server").orEmpty().lowercase(Locale.ROOT)
+                val blockedHint = response.code == 403 ||
+                    response.code == 429 ||
+                    response.code == 503 ||
+                    response.header("cf-mitigated") != null ||
+                    (response.code >= 400 && server.contains("cloudflare")) ||
+                    BLOCK_BODY_HINTS.any { bodyPreview.contains(it) }
                 HttpProbeResult(
                     httpCode = response.code,
                     finalUrl = response.request.url.toString(),
                     contentType = response.header("Content-Type"),
                     elapsedMs = System.currentTimeMillis() - startedAt,
+                    redirected = response.priorResponse != null,
+                    blockedHint = blockedHint,
                     error = if (response.isSuccessful) null else response.message.ifBlank { null },
                 )
             }
@@ -197,6 +227,8 @@ object HttpClient {
                 finalUrl = null,
                 contentType = null,
                 elapsedMs = System.currentTimeMillis() - startedAt,
+                redirected = false,
+                blockedHint = false,
                 error = e.message ?: e.javaClass.simpleName,
             )
         }

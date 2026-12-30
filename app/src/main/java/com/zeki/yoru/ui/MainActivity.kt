@@ -3,7 +3,9 @@ package com.zeki.yoru.ui
 import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
+import android.text.Editable
 import android.view.View
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
@@ -111,12 +113,45 @@ class MainActivity : AppCompatActivity() {
                 }
         }
 
+        val presetChips: List<Pair<TextView, String?>> = listOf(
+            dialogBinding.presetCustom to null,
+            dialogBinding.presetSearchQuery to "/buscar?q={query}",
+            dialogBinding.presetSearchS to "/?s={query}",
+            dialogBinding.presetSearchPath to "/buscar/{query}/",
+            dialogBinding.presetSlug to "/media/{slug}",
+        )
+
+        fun updatePresetSelection(rawTemplate: String) {
+            val normalized = SourceResolver.normalizeTemplate(rawTemplate)
+            val matched = presetChips.firstOrNull { (_, template) ->
+                template != null && SourceResolver.normalizeTemplate(template) == normalized
+            }
+            val selectedView = matched?.first ?: dialogBinding.presetCustom
+            presetChips.forEach { (view, _) -> view.isSelected = view === selectedView }
+        }
+
+        for ((view, template) in presetChips) {
+            view.setOnClickListener {
+                if (template == null) {
+                    // Personalizada nunca pisa el texto que el usuario ya escribió.
+                    updatePresetSelection(
+                        dialogBinding.searchTemplateInput.text?.toString().orEmpty(),
+                    )
+                } else {
+                    dialogBinding.searchTemplateInput.setText(template)
+                    dialogBinding.searchTemplateInput.setSelection(template.length)
+                }
+            }
+        }
+
         fun candidateSource(): Source {
             val name = dialogBinding.nameInput.text?.toString()?.trim().orEmpty()
             val baseUrl = SourceResolver.normalizedBaseUrl(
                 dialogBinding.baseUrlInput.text?.toString().orEmpty(),
             )
-            val template = dialogBinding.searchTemplateInput.text?.toString()?.trim().orEmpty()
+            val template = SourceResolver.normalizeTemplate(
+                dialogBinding.searchTemplateInput.text?.toString().orEmpty(),
+            )
             return Source(
                 id = existing?.id ?: "preview",
                 name = name.ifBlank { "Fuente" },
@@ -127,23 +162,29 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun updatePreview() {
+            val rawTemplate = dialogBinding.searchTemplateInput.text?.toString().orEmpty()
+            updatePresetSelection(rawTemplate)
             val candidate = candidateSource()
-            val adapterLabel = SourceResolver.adapterLabel(candidate)
             dialogBinding.adapterInfo.text =
-                getString(R.string.source_adapter_label, adapterLabel)
+                getString(R.string.source_adapter_label, SourceResolver.adapterLabel(candidate))
+            if (!SourceResolver.isTemplateValid(rawTemplate)) {
+                val warning = getString(R.string.source_template_missing_placeholder)
+                dialogBinding.searchTemplateInputLayout.error = warning
+                dialogBinding.resolvedUrlPreview.text =
+                    getString(R.string.source_resolved_url_warning, warning)
+                return
+            }
+            dialogBinding.searchTemplateInputLayout.error = null
             val resolved = if (candidate.baseUrl.isBlank()) {
                 "—"
             } else {
-                SourceResolver.previewSearchUrl(
-                    candidate,
-                    dialogBinding.searchTemplateInput.text?.toString(),
-                )
+                SourceResolver.previewSearchUrl(candidate).ifBlank { "—" }
             }
             dialogBinding.resolvedUrlPreview.text =
                 getString(R.string.source_resolved_url_preview, resolved)
         }
 
-        val previewWatcher = { _: android.text.Editable? ->
+        val previewWatcher = { _: Editable? ->
             updatePreview()
             dialogBinding.testResult.visibility = View.GONE
         }
@@ -154,27 +195,52 @@ class MainActivity : AppCompatActivity() {
 
         dialogBinding.testButton.setOnClickListener {
             val candidate = candidateSource()
+            val rawTemplate = dialogBinding.searchTemplateInput.text?.toString().orEmpty()
+            var valid = true
             if (!SourceResolver.isValidBaseUrl(candidate.baseUrl)) {
                 dialogBinding.baseUrlInputLayout.error =
                     getString(R.string.error_base_url_invalid)
-                return@setOnClickListener
+                valid = false
+            } else {
+                dialogBinding.baseUrlInputLayout.error = null
             }
-            dialogBinding.baseUrlInputLayout.error = null
+            if (!SourceResolver.isTemplateValid(rawTemplate)) {
+                dialogBinding.searchTemplateInputLayout.error =
+                    getString(R.string.source_template_missing_placeholder)
+                valid = false
+            }
+            if (!valid) return@setOnClickListener
+
             dialogBinding.testButton.isEnabled = false
             dialogBinding.testButton.text = getString(R.string.source_testing)
             dialogBinding.testResult.visibility = View.VISIBLE
             dialogBinding.testResult.text = getString(R.string.source_testing)
             lifecycleScope.launch {
                 val result = SourceResolver.testConnection(candidate)
-                if (!dialog.isShowing) return@launch
+                if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
                 dialogBinding.testButton.isEnabled = true
                 dialogBinding.testButton.text = getString(R.string.source_test_connection)
                 dialogBinding.testResult.visibility = View.VISIBLE
+                val codeText = result.httpCode?.toString() ?: getString(R.string.source_http_none)
+                val redirectedText = getString(
+                    if (result.redirected) R.string.source_yes else R.string.source_no,
+                )
+                val blockText = getString(
+                    if (result.possibleBlock) {
+                        R.string.source_block_hint_possible
+                    } else {
+                        R.string.source_block_hint_none
+                    },
+                )
                 dialogBinding.testResult.text = getString(
                     R.string.source_test_result_format,
                     result.message,
-                    result.requestedUrl,
+                    result.requestedUrl.ifBlank { "—" },
                     result.finalUrl ?: "—",
+                    codeText,
+                    redirectedText,
+                    blockText,
+                    result.adapterLabel,
                 )
             }
         }
@@ -187,10 +253,9 @@ class MainActivity : AppCompatActivity() {
                     val baseUrl = SourceResolver.normalizedBaseUrl(
                         dialogBinding.baseUrlInput.text?.toString().orEmpty(),
                     )
-                    val templateInput = dialogBinding.searchTemplateInput.text
-                        ?.toString()
-                        ?.trim()
-                        .orEmpty()
+                    val templateInput = SourceResolver.normalizeTemplate(
+                        dialogBinding.searchTemplateInput.text?.toString().orEmpty(),
+                    )
                     val newConfig = ExtractorConfig(
                         resultSelector = dialogBinding.resultSelectorInput.text?.toString()
                             ?.trim().orEmpty(),
@@ -252,6 +317,7 @@ class MainActivity : AppCompatActivity() {
     private fun validate(dialogBinding: DialogSourceBinding): Boolean {
         val name = dialogBinding.nameInput.text?.toString()?.trim().orEmpty()
         val baseUrl = dialogBinding.baseUrlInput.text?.toString()?.trim().orEmpty()
+        val rawTemplate = dialogBinding.searchTemplateInput.text?.toString().orEmpty()
 
         dialogBinding.nameInputLayout.error = null
         dialogBinding.baseUrlInputLayout.error = null
@@ -266,6 +332,12 @@ class MainActivity : AppCompatActivity() {
 
         if (!SourceResolver.isValidBaseUrl(baseUrl)) {
             dialogBinding.baseUrlInputLayout.error = getString(R.string.error_base_url_invalid)
+            valid = false
+        }
+
+        if (!SourceResolver.isTemplateValid(rawTemplate)) {
+            dialogBinding.searchTemplateInputLayout.error =
+                getString(R.string.source_template_missing_placeholder)
             valid = false
         }
 

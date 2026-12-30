@@ -24,6 +24,11 @@ data class HistoryMetadata(
     )
 }
 
+enum class ViewingOrigin {
+    PLAYER,
+    WEBVIEW,
+}
+
 data class ViewingHistoryEntry(
     val mediaUrl: String,
     val title: String,
@@ -37,6 +42,7 @@ data class ViewingHistoryEntry(
     val positionMs: Long,
     val durationMs: Long,
     val updatedAt: Long,
+    val origin: ViewingOrigin = ViewingOrigin.PLAYER,
 ) {
     val progressPercent: Int
         get() = if (durationMs > 0L) {
@@ -148,6 +154,7 @@ class HistoryStorage(context: Context) {
                 positionMs = position,
                 durationMs = duration,
                 updatedAt = System.currentTimeMillis(),
+                origin = ViewingOrigin.PLAYER,
             ),
         )
         writeData(viewing.take(MAX_VIEWING_ENTRIES), current.second)
@@ -183,6 +190,7 @@ class HistoryStorage(context: Context) {
                 positionMs = 0L,
                 durationMs = 0L,
                 updatedAt = System.currentTimeMillis(),
+                origin = ViewingOrigin.WEBVIEW,
             ),
         )
         writeData(viewing.take(MAX_VIEWING_ENTRIES), current.second)
@@ -277,6 +285,8 @@ class HistoryStorage(context: Context) {
             val obj = array.optJSONObject(i) ?: continue
             val mediaUrl = obj.optString(KEY_MEDIA_URL).takeIf { it.isNotBlank() } ?: continue
             val episodeUrl = obj.optString(KEY_EPISODE_URL).takeIf { it.isNotBlank() } ?: continue
+            val positionMs = obj.optLong(KEY_POSITION_MS, 0L)
+            val durationMs = obj.optLong(KEY_DURATION_MS, 0L)
             result.add(
                 ViewingHistoryEntry(
                     mediaUrl = mediaUrl,
@@ -288,13 +298,26 @@ class HistoryStorage(context: Context) {
                     searchPathTemplate = obj.optString(KEY_SEARCH_TEMPLATE),
                     episodeUrl = episodeUrl,
                     episodeTitle = obj.optString(KEY_EPISODE_TITLE).ifBlank { episodeUrl },
-                    positionMs = obj.optLong(KEY_POSITION_MS, 0L),
-                    durationMs = obj.optLong(KEY_DURATION_MS, 0L),
+                    positionMs = positionMs,
+                    durationMs = durationMs,
                     updatedAt = obj.optLong(KEY_UPDATED_AT, 0L),
+                    origin = parseOrigin(obj.optString(KEY_ORIGIN), positionMs, durationMs),
                 ),
             )
         }
         return result
+    }
+
+    private fun parseOrigin(raw: String, positionMs: Long, durationMs: Long): ViewingOrigin {
+        if (raw.isNotBlank()) {
+            return runCatching { ViewingOrigin.valueOf(raw) }.getOrDefault(ViewingOrigin.PLAYER)
+        }
+        // Migración desde esquema v1: sin origen y sin progreso => registro WebView.
+        return if (positionMs <= 0L && durationMs <= 0L) {
+            ViewingOrigin.WEBVIEW
+        } else {
+            ViewingOrigin.PLAYER
+        }
     }
 
     private fun parseWatched(array: JSONArray?): List<WatchedEntry> {
@@ -335,6 +358,7 @@ class HistoryStorage(context: Context) {
         put(KEY_POSITION_MS, positionMs)
         put(KEY_DURATION_MS, durationMs)
         put(KEY_UPDATED_AT, updatedAt)
+        put(KEY_ORIGIN, origin.name)
     }
 
     private fun WatchedEntry.toJson(): JSONObject = JSONObject().apply {
@@ -358,7 +382,7 @@ class HistoryStorage(context: Context) {
         private const val PREFS_NAME = "yoru_history"
         private const val KEY_DATA = "data"
         private const val KEY_VERSION = "version"
-        private const val SCHEMA_VERSION = 1
+        private const val SCHEMA_VERSION = 2
         private const val KEY_VIEWING = "viewing"
         private const val KEY_WATCHED = "watched"
         private const val KEY_MEDIA_URL = "mediaUrl"
@@ -373,6 +397,7 @@ class HistoryStorage(context: Context) {
         private const val KEY_POSITION_MS = "positionMs"
         private const val KEY_DURATION_MS = "durationMs"
         private const val KEY_UPDATED_AT = "updatedAt"
+        private const val KEY_ORIGIN = "origin"
         private const val KEY_WATCHED_AT = "watchedAt"
     }
 }

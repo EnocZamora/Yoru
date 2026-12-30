@@ -16,6 +16,9 @@ data class SourceTestResult(
     val requestedUrl: String,
     val finalUrl: String?,
     val httpCode: Int?,
+    val redirected: Boolean,
+    val possibleBlock: Boolean,
+    val elapsedMs: Long,
     val message: String,
 )
 
@@ -27,8 +30,12 @@ data class SourceTestResult(
 object SourceResolver {
 
     private const val PLACEHOLDER_QUERY = "{query}"
+    private const val PLACEHOLDER_SLUG = "{slug}"
+    private const val PLACEHOLDER_PERCENT = "%s"
     private const val DEFAULT_JK_TEMPLATE = "/buscar/{query}/"
     private const val DEFAULT_GENERIC_TEMPLATE = "/?s={query}"
+    private val DUPLICATE_SLASH_REGEX = Regex("""/+""")
+    private val TEMPLATE_PLACEHOLDER_REGEX = Regex("""\{query}|\{slug}|%s""")
 
     fun resolvedAdapterId(source: Source): String {
         val requested = source.adapterId.trim().lowercase(Locale.ROOT)
@@ -76,20 +83,41 @@ object SourceResolver {
     fun isValidBaseUrl(raw: String): Boolean =
         normalizedBaseUrl(raw).toHttpUrlOrNull() != null
 
+    fun normalizeTemplate(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val schemePrefix = when {
+            trimmed.startsWith("https://", ignoreCase = true) -> "https://"
+            trimmed.startsWith("http://", ignoreCase = true) -> "http://"
+            else -> ""
+        }
+        val rest = if (schemePrefix.isNotEmpty()) trimmed.substring(schemePrefix.length) else trimmed
+        return schemePrefix + rest.replace(DUPLICATE_SLASH_REGEX, "/")
+    }
+
+    fun hasTemplatePlaceholder(rawTemplate: String): Boolean =
+        TEMPLATE_PLACEHOLDER_REGEX.containsMatchIn(normalizeTemplate(rawTemplate))
+
+    fun isTemplateValid(rawTemplate: String?): Boolean {
+        val normalized = normalizeTemplate(rawTemplate.orEmpty())
+        return normalized.isEmpty() || TEMPLATE_PLACEHOLDER_REGEX.containsMatchIn(normalized)
+    }
+
     fun buildSearchUrl(source: Source, query: String, templateOverride: String? = null): String {
         val base = normalizedBaseUrl(source.baseUrl)
         if (base.isEmpty()) return ""
-        val template = templateOverride?.trim().takeUnless { it.isNullOrEmpty() }
+        val rawTemplate = templateOverride?.trim().takeUnless { it.isNullOrEmpty() }
             ?: source.searchPathTemplate.trim().takeUnless { it.isEmpty() }
             ?: defaultSearchTemplate(source)
+        val template = normalizeTemplate(rawTemplate)
+        // Sin marcador no se inventa ninguna ruta ni se concatena el slug en silencio.
+        if (!TEMPLATE_PLACEHOLDER_REGEX.containsMatchIn(template)) return ""
         val encoded = Uri.encode(query.trim())
-        val resolvedPath = if (template.contains(PLACEHOLDER_QUERY)) {
-            template.replace(PLACEHOLDER_QUERY, encoded)
-        } else if (template.contains("%s")) {
-            template.replace("%s", encoded)
-        } else {
-            template.trimEnd('/') + "/" + normalizeSlug(query)
-        }
+        val slug = normalizeSlug(query)
+        val resolvedPath = template
+            .replace(PLACEHOLDER_QUERY, encoded)
+            .replace(PLACEHOLDER_SLUG, slug)
+            .replace(PLACEHOLDER_PERCENT, encoded)
         return resolveAgainst(base, resolvedPath) ?: base
     }
 
@@ -120,6 +148,21 @@ object SourceResolver {
 
     suspend fun testConnection(source: Source): SourceTestResult = withContext(Dispatchers.IO) {
         val adapter = adapterLabel(source)
+        val effectiveTemplate = source.searchPathTemplate.trim().takeUnless { it.isEmpty() }
+            ?: defaultSearchTemplate(source)
+        if (!isTemplateValid(effectiveTemplate)) {
+            return@withContext SourceTestResult(
+                ok = false,
+                adapterLabel = adapter,
+                requestedUrl = "",
+                finalUrl = null,
+                httpCode = null,
+                redirected = false,
+                possibleBlock = false,
+                elapsedMs = 0L,
+                message = "Plantilla inválida: falta {query}, {slug} o %s",
+            )
+        }
         val targetUrl = previewSearchUrl(source)
         if (targetUrl.isBlank()) {
             return@withContext SourceTestResult(
@@ -128,6 +171,9 @@ object SourceResolver {
                 requestedUrl = targetUrl,
                 finalUrl = null,
                 httpCode = null,
+                redirected = false,
+                possibleBlock = false,
+                elapsedMs = 0L,
                 message = "URL base inválida",
             )
         }
@@ -135,18 +181,23 @@ object SourceResolver {
             val probe = HttpClient.probe(targetUrl, referer = source.baseUrl)
             val code = probe.httpCode
             val ok = code != null && code in 200..399 && probe.error == null
+            val finalUrl = probe.finalUrl ?: targetUrl
+            val redirected = probe.redirected || finalUrl != targetUrl
+            val possibleBlock = probe.blockedHint || code == 403 || code == 429 || code == 503
             val summary = if (ok) {
-                "Conexión correcta · HTTP ${probe.httpCode} · Adaptador: $adapter"
+                "Conexión correcta"
             } else {
-                "Fallo · HTTP ${probe.httpCode ?: "sin respuesta"} · Adaptador: $adapter" +
-                    (probe.error?.let { " · $it" } ?: "")
+                "Fallo" + (probe.error?.let { " · $it" } ?: "")
             }
             SourceTestResult(
                 ok = ok,
                 adapterLabel = adapter,
                 requestedUrl = targetUrl,
-                finalUrl = probe.finalUrl ?: targetUrl,
-                httpCode = probe.httpCode,
+                finalUrl = finalUrl,
+                httpCode = code,
+                redirected = redirected,
+                possibleBlock = possibleBlock,
+                elapsedMs = probe.elapsedMs,
                 message = summary,
             )
         } catch (e: CancellationException) {
@@ -158,7 +209,10 @@ object SourceResolver {
                 requestedUrl = targetUrl,
                 finalUrl = null,
                 httpCode = null,
-                message = "Fallo · Adaptador: $adapter · ${e.message ?: "error de red"}",
+                redirected = false,
+                possibleBlock = false,
+                elapsedMs = 0L,
+                message = "Fallo · ${e.message ?: "error de red"}",
             )
         }
     }

@@ -13,6 +13,7 @@ import com.zeki.yoru.core.DataSaverMode
 import com.zeki.yoru.core.HistoryStorage
 import com.zeki.yoru.core.LibraryStorage
 import com.zeki.yoru.core.SearchHistoryStorage
+import com.zeki.yoru.core.ViewingOrigin
 import com.zeki.yoru.databinding.ActivityUserBinding
 import java.util.Locale
 
@@ -158,19 +159,29 @@ class UserActivity : AppCompatActivity() {
         val viewing = historyStorage.getViewingHistory()
         viewingAdapter.submitList(
             viewing.map { entry ->
+                val isWebView = entry.origin == ViewingOrigin.WEBVIEW
+                val badge = getString(
+                    if (isWebView) R.string.history_badge_webview else R.string.history_badge_progress,
+                )
+                val meta = when {
+                    isWebView -> getString(R.string.history_web_view)
+                    entry.durationMs > 0L -> getString(
+                        R.string.history_progress_format,
+                        entry.progressPercent,
+                        "${formatMs(entry.positionMs)} / ${formatMs(entry.durationMs)}",
+                    )
+                    else -> getString(
+                        R.string.history_progress_unknown_duration,
+                        formatMs(entry.positionMs),
+                    )
+                }
                 AccountItem(
                     id = "view:${entry.mediaUrl}:${entry.episodeUrl}",
                     title = entry.title,
                     subtitle = getString(R.string.history_episode_format, entry.episodeTitle),
-                    meta = if (entry.durationMs > 0L) {
-                        getString(
-                            R.string.history_progress_format,
-                            entry.progressPercent,
-                            "${formatMs(entry.positionMs)} / ${formatMs(entry.durationMs)}",
-                        )
-                    } else {
-                        getString(R.string.history_web_view)
-                    },
+                    meta = meta,
+                    badge = badge,
+                    badgeEmphasized = !isWebView,
                     coverUrl = entry.coverUrl,
                     referer = entry.baseUrl,
                     onClick = {
