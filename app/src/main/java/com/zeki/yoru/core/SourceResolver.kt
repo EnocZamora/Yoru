@@ -35,7 +35,6 @@ object SourceResolver {
     private const val DEFAULT_JK_TEMPLATE = "/buscar/{query}/"
     private const val DEFAULT_GENERIC_TEMPLATE = "/?s={query}"
     private val DUPLICATE_SLASH_REGEX = Regex("""/+""")
-    private val TEMPLATE_PLACEHOLDER_REGEX = Regex("""\{query}|\{slug}|%s""")
 
     fun resolvedAdapterId(source: Source): String {
         val requested = source.adapterId.trim().lowercase(Locale.ROOT)
@@ -95,12 +94,17 @@ object SourceResolver {
         return schemePrefix + rest.replace(DUPLICATE_SLASH_REGEX, "/")
     }
 
+    private fun containsTemplatePlaceholder(normalizedTemplate: String): Boolean =
+        normalizedTemplate.contains(PLACEHOLDER_QUERY) ||
+            normalizedTemplate.contains(PLACEHOLDER_SLUG) ||
+            normalizedTemplate.contains(PLACEHOLDER_PERCENT)
+
     fun hasTemplatePlaceholder(rawTemplate: String): Boolean =
-        TEMPLATE_PLACEHOLDER_REGEX.containsMatchIn(normalizeTemplate(rawTemplate))
+        containsTemplatePlaceholder(normalizeTemplate(rawTemplate))
 
     fun isTemplateValid(rawTemplate: String?): Boolean {
         val normalized = normalizeTemplate(rawTemplate.orEmpty())
-        return normalized.isEmpty() || TEMPLATE_PLACEHOLDER_REGEX.containsMatchIn(normalized)
+        return normalized.isEmpty() || containsTemplatePlaceholder(normalized)
     }
 
     fun buildSearchUrl(source: Source, query: String, templateOverride: String? = null): String {
@@ -111,7 +115,7 @@ object SourceResolver {
             ?: defaultSearchTemplate(source)
         val template = normalizeTemplate(rawTemplate)
         // Sin marcador no se inventa ninguna ruta ni se concatena el slug en silencio.
-        if (!TEMPLATE_PLACEHOLDER_REGEX.containsMatchIn(template)) return ""
+        if (!containsTemplatePlaceholder(template)) return ""
         val encoded = Uri.encode(query.trim())
         val slug = normalizeSlug(query)
         val resolvedPath = template

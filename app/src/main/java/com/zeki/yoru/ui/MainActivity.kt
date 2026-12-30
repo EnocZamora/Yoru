@@ -116,6 +116,7 @@ class MainActivity : AppCompatActivity() {
             CrashLog.recordCaught(this, e)
             sourceDialog?.let { dialog -> runCatching { if (dialog.isShowing) dialog.dismiss() } }
             sourceDialog = null
+            if (isFinishing || isDestroyed) return
             try {
                 showFallbackSourceDialog(existing)
             } catch (fallbackError: Exception) {
