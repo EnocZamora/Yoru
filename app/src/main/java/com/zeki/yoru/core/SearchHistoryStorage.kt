@@ -20,7 +20,7 @@ class SearchHistoryStorage(context: Context) {
         val raw = prefs.getString(KEY_QUERIES, null) ?: return emptyList()
         return try {
             val array = parseQueries(raw)
-            val queries = ArrayList<String>(array.size())
+            val queries = ArrayList<String>(array.size)
             for (query in array) {
                 if (query.isNotEmpty() && queries.none { it.equals(query, ignoreCase = true) }) {
                     queries.add(query)
