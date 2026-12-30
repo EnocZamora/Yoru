@@ -216,7 +216,7 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
 
     override fun defaultCatalogUrl(): String = source.baseUrl.trimEnd('/') + "/"
 
-    private fun fetchPages(
+    private suspend fun fetchPages(
         startUrl: String,
         maxPages: Int,
         referer: String?,
@@ -235,7 +235,7 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
                 throw e
             } catch (e: Exception) {
                 if (pages.isEmpty()) throw e
-                Log.w(TAG, "Paginación detenida en $cleanUrl: ${e.message}")
+                Log.w(TAG, "Paginación detenida en ${ServerResolver.safeUrlForLog(cleanUrl)}: ${e.message}")
                 break
             }
             val doc = Jsoup.parse(html, cleanUrl)

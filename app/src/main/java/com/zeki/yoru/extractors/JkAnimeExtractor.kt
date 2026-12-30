@@ -520,7 +520,7 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         )
     }
 
-    private fun parseEpisodes(
+    private suspend fun parseEpisodes(
         doc: Document,
         pageUrl: String,
         html: String,
@@ -615,7 +615,7 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
             } catch (e: Exception) {
                 Log.w(
                     TAG,
-                    "getMediaInfo: no se pudo leer paginación $nextUrl (${e.message})",
+                    "getMediaInfo: no se pudo leer paginación ${ServerResolver.safeUrlForLog(nextUrl)} (${e.message})",
                 )
             }
         }
@@ -669,7 +669,7 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         )
     }
 
-    private fun fetchAjaxEpisodes(
+    private suspend fun fetchAjaxEpisodes(
         doc: Document,
         pageUrl: String,
         html: String,
@@ -690,7 +690,7 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "fetchAjaxEpisodes: fallo al cargar $endpoint (${e.message})")
+            Log.w(TAG, "fetchAjaxEpisodes: fallo al cargar ${ServerResolver.safeUrlForLog(endpoint)} (${e.message})")
             return AjaxEpisodeResult()
         }
 
