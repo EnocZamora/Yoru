@@ -60,25 +60,25 @@
     <color name="papel_health_red">#B3261E</color>
     <color name="papel_health_gray">#5F6B74</color>
 
-    <!-- Yoru Neutro (paleta estable recuperada de e3f4627) -->
+    <!-- Yoru Neutro (base recuperada de e3f4627; acento monocromo blanco/gris) -->
     <color name="neutral_bg">#0B0B0D</color>
     <color name="neutral_surface">#17171A</color>
-    <!-- elevated reutiliza la superficie histórica; el resto de slots nuevos
-         reutilizan tokens exactos de e3f4627 para no inventar hex. -->
+    <!-- elevated y acentos reutilizan tokens neutros históricos para no
+         introducir nuevos hex fuera de la paleta negro/gris/blanco. -->
     <color name="neutral_elevated">#17171A</color>
     <color name="neutral_border">#2A2A2F</color>
     <color name="neutral_text_primary">#F3ECE1</color>
     <color name="neutral_text_secondary">#9A9AA2</color>
     <color name="neutral_disabled_text">#9A9AA2</color>
-    <color name="neutral_accent">#D8A657</color>
+    <color name="neutral_accent">#F3ECE1</color>
     <color name="neutral_on_accent">#0B0B0D</color>
-    <color name="neutral_accent_pressed">#E8B86D</color>
+    <color name="neutral_accent_pressed">#9A9AA2</color>
     <color name="neutral_error">#E57373</color>
     <color name="neutral_overlay">#CC0B0B0D</color>
     <color name="neutral_notice_bg">#E617171A</color>
     <color name="neutral_player_scrim">#990B0B0D</color>
     <color name="neutral_health_green">#7FB7A4</color>
-    <color name="neutral_health_amber">#D8A657</color>
+    <color name="neutral_health_amber">#F3ECE1</color>
     <color name="neutral_health_red">#E57373</color>
     <color name="neutral_health_gray">#9A9AA2</color>
 
