@@ -345,9 +345,18 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
         val anchors = LinkedHashSet<Element>()
         if (config.episodeSelector.isNotBlank()) {
             anchors.addAll(doc.select(config.episodeSelector))
-        } else {
+        }
+        if (anchors.isEmpty()) {
             for (selector in FALLBACK_EPISODE_SELECTORS) {
                 anchors.addAll(doc.select(selector))
+            }
+        }
+        if (anchors.isEmpty()) {
+            for (anchor in doc.select("a[href]")) {
+                val rawHref = SourceResolver.resolveAgainst(pageUrl, anchor.attr("href")) ?: continue
+                if (isNumericChildOfPage(pageUrl, rawHref)) {
+                    anchors.add(anchor)
+                }
             }
         }
         val episodes = LinkedHashMap<String, Episode>()
@@ -363,17 +372,76 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
             val rawTitle = anchor.text().trim()
                 .replace(Regex("""\s+"""), " ")
                 .ifEmpty { episodeLabelFromUrl(href) }
-            val looksLikeEpisode = EPISODE_TEXT_REGEX.containsMatchIn(rawTitle) ||
+            val looksLikeEpisode = isNumericChildOfPage(pageUrl, href) ||
+                EPISODE_TEXT_REGEX.containsMatchIn(rawTitle) ||
                 EPISODE_URL_REGEX.containsMatchIn(href) ||
                 config.episodeSelector.isNotBlank()
             if (!looksLikeEpisode) continue
             val number = parseEpisodeNumber(rawTitle, href)
             episodes.putIfAbsent(href, Episode(title = rawTitle, url = href, number = number))
         }
-        return episodes.values.sortedWith(
+        if (episodes.isEmpty()) {
+            for (episode in parseEmbeddedEpisodes(doc, pageUrl)) {
+                episodes.putIfAbsent(episode.url, episode)
+            }
+        }
+        val result = episodes.values.sortedWith(
             compareBy<Episode> { it.number ?: Float.MAX_VALUE }
                 .thenBy { it.url },
         )
+        Log.d(
+            TAG,
+            "parseEpisodes url=${ServerResolver.safeUrlForLog(pageUrl)} " +
+                "anchors=${anchors.size} episodes=${result.size}",
+        )
+        return result
+    }
+
+    private fun isNumericChildOfPage(pageUrl: String, candidateUrl: String): Boolean {
+        val page = pageUrl.toHttpUrlOrNull() ?: return false
+        val candidate = candidateUrl.toHttpUrlOrNull() ?: return false
+        if (page.scheme != candidate.scheme || page.host != candidate.host ||
+            page.port != candidate.port
+        ) {
+            return false
+        }
+        val basePath = page.encodedPath.trimEnd('/')
+        val candidatePath = candidate.encodedPath.trimEnd('/')
+        if (basePath.isEmpty() || !candidatePath.startsWith("$basePath/")) return false
+        val remainder = candidatePath.removePrefix("$basePath/")
+        return NUMERIC_SEGMENT_REGEX.matches(remainder)
+    }
+
+    /**
+     * Respaldo mínimo para datos SvelteKit incrustados cuando el DOM no trae
+     * anclas utilizables: episodios:[{id,number}] -> /ruta-actual/<number>.
+     */
+    private fun parseEmbeddedEpisodes(doc: Document, pageUrl: String): List<Episode> {
+        val baseUrl = pageUrl.substringBefore('#').substringBefore('?').trimEnd('/')
+        if (baseUrl.isEmpty()) return emptyList()
+        val scripts = doc.select("script").joinToString("\n") { it.data() }
+        if (!scripts.contains("episodes", ignoreCase = true)) return emptyList()
+        val result = LinkedHashMap<String, Episode>()
+        for (arrayMatch in EMBEDDED_EPISODES_REGEX.findAll(scripts)) {
+            val block = arrayMatch.groupValues[1]
+            if (block.length > MAX_EMBEDDED_EPISODES_BLOCK) continue
+            for (numberMatch in EMBEDDED_EPISODE_NUMBER_REGEX.findAll(block)) {
+                val numberText = numberMatch.groupValues[1]
+                val number = numberText.toFloatOrNull() ?: continue
+                if (number <= 0f) continue
+                val href = "$baseUrl/$numberText"
+                if (isAssetUrl(href)) continue
+                val episode = Episode(
+                    title = "Episodio $numberText",
+                    url = href,
+                    number = number,
+                )
+                result.putIfAbsent(href, episode)
+                if (result.size >= MAX_RESULTS) break
+            }
+            if (result.isNotEmpty()) break
+        }
+        return result.values.toList()
     }
 
     private fun episodeLabelFromUrl(url: String): String {
@@ -483,6 +551,11 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
         val EPISODE_URL_REGEX = Regex("""(?i)/(episodio|episode|capitulo|ver)/""")
         val EPISODE_NUMBER_REGEX = Regex("""(?i)(?:episodio|cap[ií]tulo|episode|ep\.?)\s*(\d+(?:\.\d+)?)""")
         val NUMBER_REGEX = Regex("""(\d+(?:\.\d+)?)""")
+        val NUMERIC_SEGMENT_REGEX = Regex("""\d+(?:\.\d+)?""")
+        val EMBEDDED_EPISODES_REGEX = Regex("""(?is)["']?\bepisodes["']?\s*:\s*\[(.*?)]""")
+        val EMBEDDED_EPISODE_NUMBER_REGEX =
+            Regex("""(?is)["']?\bnumber["']?\s*:\s*(\d+(?:\.\d+)?)""")
+        const val MAX_EMBEDDED_EPISODES_BLOCK = 200_000
         val URL_REGEX = Regex("""https?://[^\s"'<>\\]+""")
 
         val ASSET_EXTENSIONS = listOf(
