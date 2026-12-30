@@ -168,6 +168,62 @@
         <item name="yoruHealthGray">@color/papel_health_gray</item>
     </style>
 
+    <style name="Theme.Yoru.Neutral" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/neutral_bg</item>
+        <item name="android:statusBarColor">@color/neutral_bg</item>
+        <item name="android:navigationBarColor">@color/neutral_bg</item>
+        <item name="android:colorBackground">@color/neutral_bg</item>
+        <item name="colorPrimary">@color/neutral_accent</item>
+        <item name="colorOnPrimary">@color/neutral_on_accent</item>
+        <item name="colorPrimaryContainer">@color/neutral_elevated</item>
+        <item name="colorOnPrimaryContainer">@color/neutral_text_primary</item>
+        <item name="colorSecondary">@color/neutral_accent</item>
+        <item name="colorOnSecondary">@color/neutral_on_accent</item>
+        <item name="colorSecondaryContainer">@color/neutral_elevated</item>
+        <item name="colorOnSecondaryContainer">@color/neutral_text_primary</item>
+        <item name="colorSurface">@color/neutral_surface</item>
+        <item name="colorOnSurface">@color/neutral_text_primary</item>
+        <item name="colorSurfaceVariant">@color/neutral_surface</item>
+        <item name="colorOnSurfaceVariant">@color/neutral_text_secondary</item>
+        <item name="colorSurfaceContainer">@color/neutral_surface</item>
+        <item name="colorSurfaceContainerLow">@color/neutral_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/neutral_elevated</item>
+        <item name="colorSurfaceContainerHighest">@color/neutral_elevated</item>
+        <item name="colorOutline">@color/neutral_border</item>
+        <item name="colorOutlineVariant">@color/neutral_border</item>
+        <item name="colorOnBackground">@color/neutral_text_primary</item>
+        <item name="colorError">@color/neutral_error</item>
+        <item name="colorOnError">@color/neutral_bg</item>
+        <item name="colorErrorContainer">@color/neutral_elevated</item>
+        <item name="colorOnErrorContainer">@color/neutral_error</item>
+        <item name="colorControlActivated">@color/neutral_accent</item>
+        <item name="colorControlNormal">@color/neutral_text_secondary</item>
+        <item name="colorControlHighlight">@color/neutral_accent_pressed</item>
+        <item name="colorAccent">@color/neutral_accent</item>
+        <item name="colorButtonNormal">@color/neutral_surface</item>
+        <item name="android:textColorPrimary">@color/neutral_text_primary</item>
+        <item name="android:textColorSecondary">@color/neutral_text_secondary</item>
+        <item name="android:textColorHint">@color/neutral_text_secondary</item>
+        <item name="yoruBg">@color/neutral_bg</item>
+        <item name="yoruSurface">@color/neutral_surface</item>
+        <item name="yoruElevated">@color/neutral_elevated</item>
+        <item name="yoruBorder">@color/neutral_border</item>
+        <item name="yoruTextPrimary">@color/neutral_text_primary</item>
+        <item name="yoruTextSecondary">@color/neutral_text_secondary</item>
+        <item name="yoruDisabledText">@color/neutral_disabled_text</item>
+        <item name="yoruAccent">@color/neutral_accent</item>
+        <item name="yoruOnAccent">@color/neutral_on_accent</item>
+        <item name="yoruAccentPressed">@color/neutral_accent_pressed</item>
+        <item name="yoruError">@color/neutral_error</item>
+        <item name="yoruOverlay">@color/neutral_overlay</item>
+        <item name="yoruNoticeBg">@color/neutral_notice_bg</item>
+        <item name="yoruPlayerScrim">@color/neutral_player_scrim</item>
+        <item name="yoruHealthGreen">@color/neutral_health_green</item>
+        <item name="yoruHealthAmber">@color/neutral_health_amber</item>
+        <item name="yoruHealthRed">@color/neutral_health_red</item>
+        <item name="yoruHealthGray">@color/neutral_health_gray</item>
+    </style>
+
     <style name="YoruActionButton">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>

@@ -69,6 +69,7 @@ object YoruTheme {
         ThemeId.JADE -> R.style.Theme_Yoru
         ThemeId.EMBER -> R.style.Theme_Yoru_Ember
         ThemeId.PAPEL -> R.style.Theme_Yoru_Papel
+        ThemeId.NEUTRAL -> R.style.Theme_Yoru_Neutral
     }
 
     /** Debe llamarse antes de super.onCreate() para que el layout use el tema correcto. */
@@ -147,6 +148,27 @@ object YoruTheme {
                 healthAmber = c(R.color.papel_health_amber),
                 healthRed = c(R.color.papel_health_red),
                 healthGray = c(R.color.papel_health_gray),
+            )
+            ThemeId.NEUTRAL -> Palette(
+                themeId = id,
+                background = c(R.color.neutral_bg),
+                surface = c(R.color.neutral_surface),
+                elevated = c(R.color.neutral_elevated),
+                border = c(R.color.neutral_border),
+                textPrimary = c(R.color.neutral_text_primary),
+                textSecondary = c(R.color.neutral_text_secondary),
+                disabledText = c(R.color.neutral_disabled_text),
+                accent = c(R.color.neutral_accent),
+                onAccent = c(R.color.neutral_on_accent),
+                accentPressed = c(R.color.neutral_accent_pressed),
+                error = c(R.color.neutral_error),
+                overlay = c(R.color.neutral_overlay),
+                noticeBackground = c(R.color.neutral_notice_bg),
+                playerScrim = c(R.color.neutral_player_scrim),
+                healthGreen = c(R.color.neutral_health_green),
+                healthAmber = c(R.color.neutral_health_amber),
+                healthRed = c(R.color.neutral_health_red),
+                healthGray = c(R.color.neutral_health_gray),
             )
         }
     }

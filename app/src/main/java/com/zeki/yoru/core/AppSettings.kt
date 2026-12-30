@@ -10,7 +10,8 @@ import java.util.concurrent.CopyOnWriteArraySet
 enum class ThemeId(val storageValue: String) {
     JADE("JADE"),
     EMBER("EMBER"),
-    PAPEL("PAPEL");
+    PAPEL("PAPEL"),
+    NEUTRAL("NEUTRAL");
 
     companion object {
         fun fromStorage(value: String?): ThemeId? =

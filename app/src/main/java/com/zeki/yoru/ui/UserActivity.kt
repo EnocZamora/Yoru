@@ -166,6 +166,7 @@ class UserActivity : AppCompatActivity() {
         binding.themeCardJade.setOnClickListener { selectTheme(ThemeId.JADE) }
         binding.themeCardEmber.setOnClickListener { selectTheme(ThemeId.EMBER) }
         binding.themeCardPapel.setOnClickListener { selectTheme(ThemeId.PAPEL) }
+        binding.themeCardNeutral.setOnClickListener { selectTheme(ThemeId.NEUTRAL) }
     }
 
     private fun selectTheme(themeId: ThemeId) {
@@ -177,9 +178,11 @@ class UserActivity : AppCompatActivity() {
         binding.themeCardJade.isSelected = themeId == ThemeId.JADE
         binding.themeCardEmber.isSelected = themeId == ThemeId.EMBER
         binding.themeCardPapel.isSelected = themeId == ThemeId.PAPEL
+        binding.themeCardNeutral.isSelected = themeId == ThemeId.NEUTRAL
         binding.themeCheckJade.isVisible = themeId == ThemeId.JADE
         binding.themeCheckEmber.isVisible = themeId == ThemeId.EMBER
         binding.themeCheckPapel.isVisible = themeId == ThemeId.PAPEL
+        binding.themeCheckNeutral.isVisible = themeId == ThemeId.NEUTRAL
     }
 
     private fun setupWebViewStrict() {

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -30,6 +31,7 @@ import com.zeki.yoru.core.AppSettings
 import com.zeki.yoru.core.HistoryMetadata
 import com.zeki.yoru.core.HistoryStorage
 import com.zeki.yoru.core.HttpClient
+import com.zeki.yoru.core.ImmersiveMode
 import com.zeki.yoru.core.ServerResolver
 import com.zeki.yoru.core.ThemeId
 import com.zeki.yoru.core.WebDataSaver
@@ -80,6 +82,7 @@ class WebViewActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityWebviewBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        ImmersiveMode.enter(this)
 
         dataSaverActive = AppSettings.isDataSaverActive(this)
         historyStorage = HistoryStorage(this)
@@ -162,6 +165,7 @@ class WebViewActivity : AppCompatActivity() {
         super.onStart()
         AppSettings.addThemeListener(themeListener)
         applyThemeColors()
+        ImmersiveMode.enter(this)
     }
 
     override fun onPause() {
@@ -177,6 +181,17 @@ class WebViewActivity : AppCompatActivity() {
             binding.webView.onResume()
             if (fullscreenView == null) showTopBar(autoHide = true)
         }
+        ImmersiveMode.enter(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) ImmersiveMode.enter(this)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        ImmersiveMode.enter(this)
     }
 
     override fun onStop() {
@@ -190,10 +205,12 @@ class WebViewActivity : AppCompatActivity() {
                 }
             }
         }
+        ImmersiveMode.exit(this)
         super.onStop()
     }
 
     override fun onDestroy() {
+        ImmersiveMode.exit(this)
         handler.removeCallbacksAndMessages(null)
         runCatching { fullscreenCallback?.onCustomViewHidden() }
         fullscreenCallback = null

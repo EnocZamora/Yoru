@@ -184,13 +184,15 @@
     <string name="source_optional_template_missing_placeholder">La plantilla opcional debe incluir {url}, {id} o {slug}, o quedar vacía.</string>
     <string name="appearance_title">Apariencia</string>
     <string name="theme_selector_title">Tema</string>
-    <string name="theme_selector_desc">Tres paletas cerradas. Elige una vista previa.</string>
+    <string name="theme_selector_desc">Cuatro paletas cerradas. Elige una vista previa.</string>
     <string name="theme_jade_title">Yoru Jade</string>
     <string name="theme_jade_desc">Oscuro OLED con acento jade</string>
     <string name="theme_ember_title">Kintsugi Ember</string>
     <string name="theme_ember_desc">Oscuro cálido con acento ámbar</string>
     <string name="theme_papel_title">Papel / Tinta</string>
     <string name="theme_papel_desc">Claro editorial con acento tinta</string>
+    <string name="theme_neutral_title">Yoru Neutro</string>
+    <string name="theme_neutral_desc">Carbón neutro con acento dorado</string>
     <string name="theme_preview_text">Aa</string>
     <string name="theme_preview_button">Ver</string>
     <string name="theme_preview_selected">Tema activo</string>

@@ -3,14 +3,13 @@ package com.zeki.yoru.ui
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.media3.common.MediaItem
@@ -27,6 +26,7 @@ import com.zeki.yoru.core.AppSettings
 import com.zeki.yoru.core.HistoryMetadata
 import com.zeki.yoru.core.HistoryStorage
 import com.zeki.yoru.core.HttpClient
+import com.zeki.yoru.core.ImmersiveMode
 import com.zeki.yoru.core.ServerResolver
 import com.zeki.yoru.core.ThemeId
 import com.zeki.yoru.core.VideoSource
@@ -127,9 +127,25 @@ class PlayerActivity : AppCompatActivity() {
         super.onStart()
         AppSettings.addThemeListener(themeListener)
         applyThemeColors()
+        ImmersiveMode.enter(this)
         if (videoUrl.isNotEmpty() && player == null) {
             initializePlayer()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ImmersiveMode.enter(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) ImmersiveMode.enter(this)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        ImmersiveMode.enter(this)
     }
 
     override fun onPause() {
@@ -140,11 +156,13 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onStop() {
         AppSettings.removeThemeListener(themeListener)
+        ImmersiveMode.exit(this)
         super.onStop()
         releasePlayer()
     }
 
     override fun onDestroy() {
+        ImmersiveMode.exit(this)
         releasePlayer()
         super.onDestroy()
     }
@@ -157,12 +175,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun setUpImmersiveMode() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, binding.root).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
-            systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        }
+        ImmersiveMode.enter(this)
         val extraTopPadding = (8 * resources.displayMetrics.density).toInt()
         ViewCompat.setOnApplyWindowInsetsListener(binding.playerTitle) { view, insets ->
             val top = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
