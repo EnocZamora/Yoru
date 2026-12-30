@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.zeki.yoru.R
+import com.zeki.yoru.core.AppSettings
 import com.zeki.yoru.core.CatalogCategory
 import com.zeki.yoru.core.CoverLoader
 import com.zeki.yoru.core.LibraryStorage
@@ -28,6 +29,7 @@ import com.zeki.yoru.core.SourceExtractor
 import com.zeki.yoru.core.SourceResolver
 import com.zeki.yoru.core.SourceStorage
 import com.zeki.yoru.core.TaxonomyStorage
+import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ActivitySearchBinding
 import com.zeki.yoru.databinding.ItemCatalogSectionBinding
 import com.zeki.yoru.databinding.ItemSearchResultBinding
@@ -59,8 +61,16 @@ class SearchActivity : AppCompatActivity() {
     private var selectedCategory: CatalogCategory? = null
     private val categoryChips = mutableListOf<Pair<TextView, CatalogCategory>>()
     private val catalogCache = mutableMapOf<String, List<SearchResult>>()
+    private var appliedThemeSignature: String = ""
+    private val themeListener = AppSettings.ThemeChangeListener {
+        if (::binding.isInitialized) {
+            binding.root.post { if (!isFinishing && !isDestroyed) recreate() }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        YoruTheme.prepare(this)
+        appliedThemeSignature = AppSettings.themeSignature(this)
         super.onCreate(savedInstanceState)
         val selectedSource = sourceFromIntent(intent)
         if (selectedSource == null) {
@@ -121,6 +131,19 @@ class SearchActivity : AppCompatActivity() {
         }
 
         loadCatalogCategories()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppSettings.addThemeListener(themeListener)
+        if (AppSettings.themeSignature(this) != appliedThemeSignature) {
+            binding.root.post { if (!isFinishing && !isDestroyed) recreate() }
+        }
+    }
+
+    override fun onStop() {
+        AppSettings.removeThemeListener(themeListener)
+        super.onStop()
     }
 
     override fun onDestroy() {

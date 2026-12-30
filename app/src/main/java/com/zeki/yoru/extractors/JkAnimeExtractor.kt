@@ -85,41 +85,56 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         }
 
     override suspend fun getMediaInfo(url: String): MediaInfo = withContext(Dispatchers.IO) {
-        val html = HttpClient.fetchHtml(url, referer = source.baseUrl)
+        val pageUrl = SourceResolver.resolveDetailUrl(
+            source,
+            SourceResolver.resolveAgainst(source.baseUrl, url) ?: url,
+        )
+        val html = HttpClient.fetchHtml(pageUrl, referer = source.baseUrl)
         try {
-            val doc = Jsoup.parse(html, url)
-            val episodeResult = parseEpisodes(doc, url, html)
-            val info = parseMediaInfo(doc, url, episodeResult.episodes)
+            val doc = Jsoup.parse(html, pageUrl)
+            val episodeResult = parseEpisodes(doc, pageUrl, html)
+            val info = parseMediaInfo(doc, pageUrl, episodeResult.episodes)
             Log.d(
                 TAG,
-                "getMediaInfo url=$url rawLinks=${episodeResult.rawLinkCount} " +
-                    "episodes=${info.episodes.size}",
+                "getMediaInfo url=${ServerResolver.safeUrlForLog(pageUrl)} " +
+                    "rawLinks=${episodeResult.rawLinkCount} episodes=${info.episodes.size}",
             )
             info
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "getMediaInfo: no se pudo parsear $url (${e.message})")
-            MediaInfo(title = url.trimEnd('/').substringAfterLast('/'))
+            Log.w(
+                TAG,
+                "getMediaInfo: no se pudo parsear ${ServerResolver.safeUrlForLog(pageUrl)} (${e.message})",
+            )
+            MediaInfo(title = pageUrl.trimEnd('/').substringAfterLast('/'))
         }
     }
 
     override suspend fun getVideoServers(episodeUrl: String): List<VideoServer> =
         withContext(Dispatchers.IO) {
-            val html = HttpClient.fetchHtml(episodeUrl, referer = source.baseUrl)
-            val servers = runCatching { parseVideoServers(html, episodeUrl) }.getOrElse {
-                Log.w(TAG, "getVideoServers: no se pudo parsear $episodeUrl (${it.message})")
+            val pageUrl = SourceResolver.resolveEpisodeUrl(
+                source,
+                SourceResolver.resolveAgainst(source.baseUrl, episodeUrl) ?: episodeUrl,
+            )
+            val html = HttpClient.fetchHtml(pageUrl, referer = source.baseUrl)
+            val servers = runCatching { parseVideoServers(html, pageUrl) }.getOrElse {
+                Log.w(
+                    TAG,
+                    "getVideoServers: no se pudo parsear ${ServerResolver.safeUrlForLog(pageUrl)} " +
+                        "(${it.message})",
+                )
                 emptyList()
             }
             if (servers.isEmpty()) {
-                Log.w(TAG, "getVideoServers: sin servidores para $episodeUrl")
+                Log.w(TAG, "getVideoServers: sin servidores para ${ServerResolver.safeUrlForLog(pageUrl)}")
             } else {
                 servers.forEachIndexed { index, server ->
                     val host = server.embedUrl.toHttpUrlOrNull()?.host ?: "(desconocido)"
                     Log.d(
                         TAG,
-                        "getVideoServers[$index] url=${server.embedUrl} host=$host " +
-                            "headers=${server.headers}",
+                        "getVideoServers[$index] url=${ServerResolver.safeUrlForLog(server.embedUrl)} " +
+                            "host=$host headers=${ServerResolver.redactHeaders(server.headers)}",
                     )
                 }
             }
@@ -127,21 +142,22 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         }
 
     override suspend fun resolveVideo(server: VideoServer): VideoSource? {
-        val url = server.embedUrl
-        val host = url.toHttpUrlOrNull()?.host ?: "(desconocido)"
-        val isHls = url.contains(".m3u8", ignoreCase = true)
-        val isDirect = isHls || url.contains(".mp4", ignoreCase = true)
-        return if (isDirect) {
-            Log.d(TAG, "resolveVideo: directo isHls=$isHls url=$url host=$host headers=${server.headers}")
-            VideoSource(url = url, isHls = isHls, headers = server.headers)
-        } else {
-            Log.w(
+        val direct = ServerResolver.directVideoSource(server)
+        val safeUrl = ServerResolver.safeUrlForLog(server.embedUrl)
+        val host = server.embedUrl.toHttpUrlOrNull()?.host ?: "(desconocido)"
+        val safeHeaders = ServerResolver.redactHeaders(server.headers)
+        if (direct != null) {
+            Log.d(
                 TAG,
-                "resolveVideo: null, requiere extracción url=$url host=$host " +
-                    "headers=${server.headers}",
+                "resolveVideo: directo isHls=${direct.isHls} url=$safeUrl host=$host headers=$safeHeaders",
             )
-            null
+            return direct
         }
+        Log.w(
+            TAG,
+            "resolveVideo: null, requiere extracción url=$safeUrl host=$host headers=$safeHeaders",
+        )
+        return null
     }
 
     private fun parseSearch(html: String, pageUrl: String): List<SearchResult> =
@@ -937,7 +953,7 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         val path = lower.substringBefore('?').substringBefore('#')
         if (STATIC_ASSET_EXTENSIONS.any { path.endsWith(it) }) return false
 
-        if (DIRECT_MEDIA_EXTENSIONS.any { lower.contains(it) }) return true
+        if (ServerResolver.isDirectMediaUrl(lower)) return true
         return PLAYER_HINTS.any { lower.contains(it) }
     }
 
@@ -1129,8 +1145,6 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
             "data-embed",
             "data-player",
         )
-
-        val DIRECT_MEDIA_EXTENSIONS = listOf(".m3u8", ".mp4")
 
         val STATIC_ASSET_EXTENSIONS = listOf(
             ".js", ".css", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico",

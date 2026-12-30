@@ -73,6 +73,29 @@ class SourceStorage(context: Context) {
         }
     }
 
+    /** Limpia detailTemplate/episodeTemplate de todas las fuentes sin tocar otros campos. */
+    @Synchronized
+    fun clearOptionalTemplates(): Int {
+        val current = getSources()
+        var changed = 0
+        val updated = current.map { source ->
+            val config = source.extractorConfig
+            if (config.detailTemplate.isBlank() && config.episodeTemplate.isBlank()) {
+                source
+            } else {
+                changed++
+                source.copy(
+                    extractorConfig = config.copy(
+                        detailTemplate = "",
+                        episodeTemplate = "",
+                    ),
+                )
+            }
+        }
+        if (changed > 0) saveSources(updated)
+        return changed
+    }
+
     private fun parseSourcesArray(raw: String): JSONArray {
         val trimmed = raw.trim()
         return if (trimmed.startsWith("[")) {
@@ -125,6 +148,8 @@ class SourceStorage(context: Context) {
         put(KEY_DETAIL_COVER_SELECTOR, detailCoverSelector)
         put(KEY_SYNOPSIS_SELECTOR, synopsisSelector)
         put(KEY_CUSTOM_CATEGORIES, customCategories)
+        put(KEY_DETAIL_TEMPLATE, detailTemplate)
+        put(KEY_EPISODE_TEMPLATE, episodeTemplate)
     }
 
     private fun JSONObject.toExtractorConfigOrEmpty(): ExtractorConfig = ExtractorConfig(
@@ -139,6 +164,8 @@ class SourceStorage(context: Context) {
         detailCoverSelector = optString(KEY_DETAIL_COVER_SELECTOR),
         synopsisSelector = optString(KEY_SYNOPSIS_SELECTOR),
         customCategories = optString(KEY_CUSTOM_CATEGORIES),
+        detailTemplate = optString(KEY_DETAIL_TEMPLATE),
+        episodeTemplate = optString(KEY_EPISODE_TEMPLATE),
     )
 
     private companion object {
@@ -147,7 +174,7 @@ class SourceStorage(context: Context) {
         const val KEY_SOURCES = "sources"
         const val KEY_VERSION = "version"
         const val KEY_ITEMS = "sources"
-        const val SCHEMA_VERSION = 2
+        const val SCHEMA_VERSION = 3
 
         const val KEY_ID = "id"
         const val KEY_NAME = "name"
@@ -168,5 +195,7 @@ class SourceStorage(context: Context) {
         const val KEY_DETAIL_COVER_SELECTOR = "detailCoverSelector"
         const val KEY_SYNOPSIS_SELECTOR = "synopsisSelector"
         const val KEY_CUSTOM_CATEGORIES = "customCategories"
+        const val KEY_DETAIL_TEMPLATE = "detailTemplate"
+        const val KEY_EPISODE_TEMPLATE = "episodeTemplate"
     }
 }

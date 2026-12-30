@@ -4,6 +4,28 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import java.util.concurrent.CopyOnWriteArraySet
+
+enum class ThemeMode(val storageValue: String) {
+    DARK("DARK"),
+    LIGHT("LIGHT");
+
+    companion object {
+        fun fromStorage(value: String?): ThemeMode =
+            entries.firstOrNull { it.storageValue.equals(value?.trim(), ignoreCase = true) } ?: DARK
+    }
+}
+
+enum class ThemeAccent(val storageValue: String) {
+    YORU("YORU"),
+    AMBER("AMBER"),
+    JADE("JADE");
+
+    companion object {
+        fun fromStorage(value: String?): ThemeAccent =
+            entries.firstOrNull { it.storageValue.equals(value?.trim(), ignoreCase = true) } ?: YORU
+    }
+}
 
 enum class DataSaverMode(val storageValue: String) {
     OFF("OFF"),
@@ -32,6 +54,71 @@ object AppSettings {
     private const val PREFS_NAME = "yoru_settings"
     private const val KEY_DATA_SAVER = "dataSaverMode"
     private const val KEY_USER_LABEL = "userLabel"
+    private const val KEY_THEME_MODE = "themeMode"
+    private const val KEY_THEME_ACCENT = "themeAccent"
+    private const val KEY_WEBVIEW_STRICT = "webViewStrict"
+    private const val KEY_LAST_DIAGNOSTIC = "lastDiagnostic"
+
+    fun interface ThemeChangeListener {
+        fun onThemeChanged()
+    }
+
+    private val themeListeners = CopyOnWriteArraySet<ThemeChangeListener>()
+
+    fun addThemeListener(listener: ThemeChangeListener) {
+        themeListeners.add(listener)
+    }
+
+    fun removeThemeListener(listener: ThemeChangeListener) {
+        themeListeners.remove(listener)
+    }
+
+    fun getThemeMode(context: Context): ThemeMode =
+        ThemeMode.fromStorage(prefs(context).getString(KEY_THEME_MODE, ThemeMode.DARK.storageValue))
+
+    fun setThemeMode(context: Context, mode: ThemeMode) {
+        if (getThemeMode(context) == mode) return
+        prefs(context).edit().putString(KEY_THEME_MODE, mode.storageValue).apply()
+        notifyThemeChanged()
+    }
+
+    fun getThemeAccent(context: Context): ThemeAccent =
+        ThemeAccent.fromStorage(
+            prefs(context).getString(KEY_THEME_ACCENT, ThemeAccent.YORU.storageValue),
+        )
+
+    fun setThemeAccent(context: Context, accent: ThemeAccent) {
+        if (getThemeAccent(context) == accent) return
+        prefs(context).edit().putString(KEY_THEME_ACCENT, accent.storageValue).apply()
+        notifyThemeChanged()
+    }
+
+    fun themeSignature(context: Context): String =
+        "${getThemeMode(context).storageValue}:${getThemeAccent(context).storageValue}"
+
+    private fun notifyThemeChanged() {
+        themeListeners.forEach { listener -> runCatching { listener.onThemeChanged() } }
+    }
+
+    fun isWebViewStrict(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_WEBVIEW_STRICT, false)
+
+    fun setWebViewStrict(context: Context, strict: Boolean) {
+        prefs(context).edit().putBoolean(KEY_WEBVIEW_STRICT, strict).apply()
+    }
+
+    fun getLastDiagnostic(context: Context): String =
+        prefs(context).getString(KEY_LAST_DIAGNOSTIC, "").orEmpty()
+
+    fun setLastDiagnostic(context: Context, reason: String) {
+        prefs(context).edit()
+            .putString(KEY_LAST_DIAGNOSTIC, reason.trim().take(240))
+            .apply()
+    }
+
+    fun clearLastDiagnostic(context: Context) {
+        prefs(context).edit().remove(KEY_LAST_DIAGNOSTIC).apply()
+    }
 
     fun getDataSaverMode(context: Context): DataSaverMode =
         DataSaverMode.fromStorage(

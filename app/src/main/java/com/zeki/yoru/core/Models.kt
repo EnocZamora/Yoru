@@ -16,6 +16,8 @@ data class ExtractorConfig(
     val detailCoverSelector: String = "",
     val synopsisSelector: String = "",
     val customCategories: String = "",
+    val detailTemplate: String = "",
+    val episodeTemplate: String = "",
 )
 
 data class Source(

@@ -26,7 +26,9 @@ import com.zeki.yoru.core.AppSettings
 import com.zeki.yoru.core.HistoryMetadata
 import com.zeki.yoru.core.HistoryStorage
 import com.zeki.yoru.core.HttpClient
+import com.zeki.yoru.core.ServerResolver
 import com.zeki.yoru.core.VideoSource
+import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ActivityPlayerBinding
 
 class PlayerActivity : AppCompatActivity() {
@@ -37,17 +39,17 @@ class PlayerActivity : AppCompatActivity() {
 
     private var videoUrl: String = ""
     private var isHls: Boolean = false
-    private var referer: String? = null
-    private var userAgent: String? = null
+    private var requestHeaders: Map<String, String> = emptyMap()
 
     private var playbackPosition: Long = 0L
     private var playWhenReady: Boolean = true
-    private var currentMediaItemIndex: Int = 0
 
     private var historyMetadata: HistoryMetadata? = null
     private var lastSavedPosition: Long = -1L
     private var lastSavedDuration: Long = -1L
     private var completionRecorded: Boolean = false
+
+    private val themeListener = AppSettings.ThemeChangeListener { applyThemeColors() }
 
     private val playerListener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
@@ -68,6 +70,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        YoruTheme.prepare(this)
         super.onCreate(savedInstanceState)
         binding = ActivityPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -78,8 +81,7 @@ class PlayerActivity : AppCompatActivity() {
 
         videoUrl = intent.getStringExtra(EXTRA_VIDEO_URL)?.trim().orEmpty()
         isHls = intent.getBooleanExtra(EXTRA_IS_HLS, false)
-        referer = intent.getStringExtra(EXTRA_REFERER)
-        userAgent = intent.getStringExtra(EXTRA_USER_AGENT)
+        requestHeaders = loadHeaders(intent)
 
         val mediaUrl = intent.getStringExtra(EXTRA_MEDIA_URL).orEmpty()
         val mediaTitle = intent.getStringExtra(EXTRA_MEDIA_TITLE).orEmpty()
@@ -103,7 +105,6 @@ class PlayerActivity : AppCompatActivity() {
         if (savedInstanceState != null) {
             playbackPosition = savedInstanceState.getLong(STATE_POSITION, 0L)
             playWhenReady = savedInstanceState.getBoolean(STATE_PLAY_WHEN_READY, true)
-            currentMediaItemIndex = savedInstanceState.getInt(STATE_MEDIA_ITEM_INDEX, 0)
         } else {
             playbackPosition = startPositionMs.coerceAtLeast(0L)
         }
@@ -116,10 +117,13 @@ class PlayerActivity : AppCompatActivity() {
             binding.playerError.text = getString(R.string.player_error, "URL vacía")
             binding.playerError.isVisible = true
         }
+        applyThemeColors()
     }
 
     override fun onStart() {
         super.onStart()
+        AppSettings.addThemeListener(themeListener)
+        applyThemeColors()
         if (videoUrl.isNotEmpty() && player == null) {
             initializePlayer()
         }
@@ -132,6 +136,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        AppSettings.removeThemeListener(themeListener)
         super.onStop()
         releasePlayer()
     }
@@ -146,7 +151,6 @@ class PlayerActivity : AppCompatActivity() {
         savePlayerState()
         outState.putLong(STATE_POSITION, playbackPosition)
         outState.putBoolean(STATE_PLAY_WHEN_READY, playWhenReady)
-        outState.putInt(STATE_MEDIA_ITEM_INDEX, currentMediaItemIndex)
     }
 
     private fun setUpImmersiveMode() {
@@ -188,21 +192,36 @@ class PlayerActivity : AppCompatActivity() {
 
         val mediaSource = buildMediaSource(videoUrl)
         exoPlayer.setMediaSource(mediaSource)
-        exoPlayer.seekTo(currentMediaItemIndex, playbackPosition.coerceAtLeast(0L))
+        exoPlayer.seekTo(playbackPosition.coerceAtLeast(0L))
         exoPlayer.playWhenReady = playWhenReady
         exoPlayer.prepare()
         player = exoPlayer
     }
 
+    private fun applyThemeColors() {
+        if (!::binding.isInitialized) return
+        val palette = YoruTheme.palette(this)
+        binding.root.setBackgroundColor(palette.background)
+        binding.playerView.setShutterBackgroundColor(palette.background)
+        binding.playerTitle.setBackgroundColor(palette.overlay)
+        binding.playerTitle.setTextColor(palette.textPrimary)
+        binding.playerError.setTextColor(palette.error)
+        YoruTheme.applySystemBars(this, palette.background)
+    }
+
     private fun buildMediaSource(url: String): MediaSource {
-        val effectiveUserAgent = userAgent?.takeIf { it.isNotBlank() } ?: HttpClient.DEFAULT_UA
-        val requestHeaders = mutableMapOf<String, String>()
-        referer?.takeIf { it.isNotBlank() }?.let { requestHeaders["Referer"] = it }
-        requestHeaders["User-Agent"] = effectiveUserAgent
+        val headers = LinkedHashMap<String, String>()
+        requestHeaders.forEach { (key, value) -> headers[key] = value }
+        val userAgentKey = headers.keys.firstOrNull { it.equals("User-Agent", ignoreCase = true) }
+        val effectiveUserAgent = userAgentKey?.let { headers[it] }
+            ?.takeIf { it.isNotBlank() }
+            ?: HttpClient.DEFAULT_UA
+        if (userAgentKey != null) headers.remove(userAgentKey)
+        headers["User-Agent"] = effectiveUserAgent
 
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(effectiveUserAgent)
-            .setDefaultRequestProperties(requestHeaders)
+            .setDefaultRequestProperties(headers)
             .setConnectTimeoutMs(TIMEOUT_MS)
             .setReadTimeoutMs(TIMEOUT_MS)
             .setAllowCrossProtocolRedirects(true)
@@ -222,7 +241,6 @@ class PlayerActivity : AppCompatActivity() {
         player?.let { exoPlayer ->
             playbackPosition = exoPlayer.currentPosition
             playWhenReady = exoPlayer.playWhenReady
-            currentMediaItemIndex = exoPlayer.currentMediaItemIndex
         }
     }
 
@@ -288,7 +306,7 @@ class PlayerActivity : AppCompatActivity() {
 
         private const val STATE_POSITION = "state_position"
         private const val STATE_PLAY_WHEN_READY = "state_play_when_ready"
-        private const val STATE_MEDIA_ITEM_INDEX = "state_media_item_index"
+        private const val EXTRA_HEADERS = "headers"
 
         private const val TIMEOUT_MS = 12_000
 
@@ -321,19 +339,31 @@ class PlayerActivity : AppCompatActivity() {
             putExtra(EXTRA_SEARCH_TEMPLATE, searchPathTemplate)
             putExtra(EXTRA_START_POSITION_MS, startPositionMs)
 
+            putStringArrayListExtra(
+                EXTRA_HEADERS,
+                ServerResolver.encodeHeaders(videoSource.headers),
+            )
             val referer = videoSource.headers.entries
                 .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
                 ?.value
-            if (!referer.isNullOrBlank()) {
-                putExtra(EXTRA_REFERER, referer)
-            }
-
+            if (!referer.isNullOrBlank()) putExtra(EXTRA_REFERER, referer)
             val userAgent = videoSource.headers.entries
                 .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
                 ?.value
-            if (!userAgent.isNullOrBlank()) {
-                putExtra(EXTRA_USER_AGENT, userAgent)
-            }
+            if (!userAgent.isNullOrBlank()) putExtra(EXTRA_USER_AGENT, userAgent)
+        }
+
+        private fun loadHeaders(intent: Intent): Map<String, String> {
+            val encoded = ServerResolver.decodeHeaders(
+                intent.getStringArrayListExtra(EXTRA_HEADERS),
+            )
+            if (encoded.isNotEmpty()) return encoded
+            val legacy = LinkedHashMap<String, String>()
+            intent.getStringExtra(EXTRA_REFERER)?.takeIf { it.isNotBlank() }
+                ?.let { legacy["Referer"] = it }
+            intent.getStringExtra(EXTRA_USER_AGENT)?.takeIf { it.isNotBlank() }
+                ?.let { legacy["User-Agent"] = it }
+            return legacy
         }
     }
 }

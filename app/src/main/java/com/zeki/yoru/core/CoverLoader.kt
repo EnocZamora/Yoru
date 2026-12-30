@@ -373,8 +373,33 @@ object CoverLoader {
         return sample.coerceAtLeast(1)
     }
 
+    data class CacheStats(
+        val memoryBytes: Int,
+        val diskBytes: Long,
+        val diskFiles: Int,
+    )
+
+    fun cacheStats(context: Context): CacheStats {
+        val dir = File(context.applicationContext.cacheDir, DISK_DIR)
+        val files = dir.listFiles()?.filter { it.isFile }.orEmpty()
+        return CacheStats(
+            memoryBytes = memoryCache.size() * 1024,
+            diskBytes = files.sumOf { it.length() },
+            diskFiles = files.size,
+        )
+    }
+
+    fun clearCache(context: Context): CacheStats {
+        memoryCache.evictAll()
+        val dir = File(context.applicationContext.cacheDir, DISK_DIR)
+        runCatching { dir.listFiles()?.forEach { it.delete() } }
+        lastCleanupMs = 0L
+        return cacheStats(context)
+    }
+
     private fun displayBitmap(imageView: ImageView, bitmap: Bitmap, animate: Boolean) {
         imageView.animate().cancel()
+        imageView.animate().setListener(null)
         imageView.setImageBitmap(bitmap)
         if (animate) {
             imageView.alpha = 0f
@@ -390,8 +415,13 @@ object CoverLoader {
 
     private fun showPlaceholder(imageView: ImageView) {
         imageView.animate().cancel()
-        imageView.alpha = 1f
         imageView.setImageDrawable(null)
+        imageView.alpha = 1f
+        imageView.animate()
+            .alpha(0.62f)
+            .setDuration(650L)
+            .setStartDelay(0L)
+            .start()
     }
 
     private fun ensureCacheDir(context: Context): File {

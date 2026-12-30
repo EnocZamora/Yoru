@@ -1,16 +1,22 @@
 package com.zeki.yoru.core
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import kotlinx.coroutines.CancellationException
+import okhttp3.Response
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 data class HttpProbeResult(
     val httpCode: Int?,
@@ -65,7 +71,7 @@ object HttpClient {
      * @throws IOException si la petición falla o si el código HTTP no es 2xx.
      */
     @Throws(IOException::class)
-    fun fetchHtml(
+    suspend fun fetchHtml(
         url: String,
         referer: String? = null,
         userAgent: String = DEFAULT_UA,
@@ -80,11 +86,11 @@ object HttpClient {
             requestBuilder.header("Referer", referer)
         }
 
-        client.newCall(requestBuilder.build()).execute().use { response ->
+        return execute(requestBuilder.build()) { response ->
             if (!response.isSuccessful) {
                 throw IOException("HTTP ${response.code} ${response.message} al solicitar $url")
             }
-            return response.body?.string()
+            response.body?.string()
                 ?: throw IOException("Respuesta sin cuerpo al solicitar $url")
         }
     }
@@ -97,7 +103,7 @@ object HttpClient {
      * @throws IOException si la petición falla o si el código HTTP no es 2xx.
      */
     @Throws(IOException::class)
-    fun postForm(
+    suspend fun postForm(
         url: String,
         formFields: Map<String, String>,
         referer: String? = null,
@@ -119,11 +125,11 @@ object HttpClient {
             requestBuilder.header("Referer", referer)
         }
 
-        client.newCall(requestBuilder.build()).execute().use { response ->
+        return execute(requestBuilder.build()) { response ->
             if (!response.isSuccessful) {
                 throw IOException("HTTP ${response.code} ${response.message} al solicitar $url")
             }
-            return response.body?.string()
+            response.body?.string()
                 ?: throw IOException("Respuesta sin cuerpo al solicitar $url")
         }
     }
@@ -135,7 +141,7 @@ object HttpClient {
      * @throws IOException si la petición falla, el HTTP no es 2xx o excede el límite.
      */
     @Throws(IOException::class)
-    fun fetchBytes(
+    suspend fun fetchBytes(
         url: String,
         referer: String? = null,
         userAgent: String = DEFAULT_UA,
@@ -150,7 +156,7 @@ object HttpClient {
             requestBuilder.header("Referer", referer)
         }
 
-        client.newCall(requestBuilder.build()).execute().use { response ->
+        return execute(requestBuilder.build()) { response ->
             if (!response.isSuccessful) {
                 throw IOException("HTTP ${response.code} ${response.message} al solicitar $url")
             }
@@ -174,7 +180,7 @@ object HttpClient {
                     output.write(buffer, 0, read)
                 }
             }
-            return output.toByteArray()
+            output.toByteArray()
         }
     }
 
@@ -183,7 +189,7 @@ object HttpClient {
      * redirecciones y devuelve código HTTP, URL final y error legible sin
      * descargar el cuerpo completo.
      */
-    fun probe(
+    suspend fun probe(
         url: String,
         referer: String? = null,
         userAgent: String = DEFAULT_UA,
@@ -198,7 +204,7 @@ object HttpClient {
             if (!referer.isNullOrBlank()) {
                 requestBuilder.header("Referer", referer)
             }
-            client.newCall(requestBuilder.build()).execute().use { response ->
+            execute(requestBuilder.build()) { response ->
                 val bodyPreview = runCatching {
                     response.peekBody(PROBE_PREVIEW_BYTES).string()
                 }.getOrDefault("").lowercase(Locale.ROOT)
@@ -233,6 +239,33 @@ object HttpClient {
             )
         }
     }
+
+    /**
+     * Ejecuta la llamada OkHttp en su dispatcher y la cancela si la coroutine
+     * se cancela. La respuesta se cierra siempre tras transformar el body.
+     */
+    private suspend fun <T> execute(request: Request, transform: (Response) -> T): T =
+        suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { runCatching { call.cancel() } }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (!continuation.isCancelled) {
+                        continuation.resumeWithException(e)
+                    }
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching { response.use(transform) }
+                    if (!continuation.isCancelled) {
+                        result.fold(
+                            onSuccess = { continuation.resume(it) },
+                            onFailure = { continuation.resumeWithException(it) },
+                        )
+                    }
+                }
+            })
+        }
 
     /** CookieJar simple en memoria, indexado por host. */
     private class MemoryCookieJar : CookieJar {

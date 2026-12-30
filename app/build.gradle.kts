@@ -23,7 +23,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Firma con la clave de debug para que el APK de CI sea instalable.
+            // RIESGO RESIDUAL ACEPTADO: firma debug-en-release para que el APK
+            // de CI sea instalable. Antes de distribuir, sustituir por una
+            // signingConfig de release propia y rotar/guardar la clave fuera del repo.
             signingConfig = signingConfigs.getByName("debug")
         }
     }

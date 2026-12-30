@@ -11,7 +11,6 @@ import android.widget.FrameLayout
 import android.widget.ProgressBar
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -19,6 +18,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zeki.yoru.R
+import com.zeki.yoru.core.AppSettings
 import com.zeki.yoru.core.CoverLoader
 import com.zeki.yoru.core.Episode
 import com.zeki.yoru.core.HistoryStorage
@@ -30,6 +30,7 @@ import com.zeki.yoru.core.SourceExtractor
 import com.zeki.yoru.core.SourceResolver
 import com.zeki.yoru.core.SourceStorage
 import com.zeki.yoru.core.VideoServer
+import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ActivityMediaDetailBinding
 import com.zeki.yoru.databinding.ItemEpisodeBinding
 import kotlinx.coroutines.CancellationException
@@ -54,8 +55,16 @@ class MediaDetailActivity : AppCompatActivity() {
     private var isFavorite: Boolean = false
     private var isWatchLater: Boolean = false
     private var isCompleted: Boolean = false
+    private var appliedThemeSignature: String = ""
+    private val themeListener = AppSettings.ThemeChangeListener {
+        if (::binding.isInitialized) {
+            binding.root.post { if (!isFinishing && !isDestroyed) recreate() }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        YoruTheme.prepare(this)
+        appliedThemeSignature = AppSettings.themeSignature(this)
         super.onCreate(savedInstanceState)
         val args = parseArgs(intent)
         if (args == null) {
@@ -99,6 +108,19 @@ class MediaDetailActivity : AppCompatActivity() {
         loadMediaInfo(args.mediaUrl)
     }
 
+    override fun onStart() {
+        super.onStart()
+        AppSettings.addThemeListener(themeListener)
+        if (AppSettings.themeSignature(this) != appliedThemeSignature) {
+            binding.root.post { if (!isFinishing && !isDestroyed) recreate() }
+        }
+    }
+
+    override fun onStop() {
+        AppSettings.removeThemeListener(themeListener)
+        super.onStop()
+    }
+
     override fun onDestroy() {
         serversJob?.cancel()
         loadingDialog?.let { dialog -> runCatching { if (dialog.isShowing) dialog.dismiss() } }
@@ -128,6 +150,10 @@ class MediaDetailActivity : AppCompatActivity() {
                 binding.detailError.text = getString(R.string.error_media, errorMessage(e))
                 binding.detailError.fadeIn()
                 binding.detailWebFallback.visibility = android.view.View.VISIBLE
+                AppSettings.setLastDiagnostic(
+                    this@MediaDetailActivity,
+                    getString(R.string.diag_media_load_failed),
+                )
             } finally {
                 if (isActive && !isFinishing && !isDestroyed) {
                     binding.detailProgress.fadeToggle(false, keepSpace = true)
@@ -232,6 +258,10 @@ class MediaDetailActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 dismissLoading(loading)
                 if (isFinishing || isDestroyed) return@launch
+                AppSettings.setLastDiagnostic(
+                    this@MediaDetailActivity,
+                    getString(R.string.diag_servers_failed),
+                )
                 val dialog = MaterialAlertDialogBuilder(this@MediaDetailActivity)
                     .setTitle(R.string.error_servers_title)
                     .setMessage(getString(R.string.error_servers, errorMessage(e)))
@@ -253,7 +283,8 @@ class MediaDetailActivity : AppCompatActivity() {
             val host = hostOf(server.embedUrl) ?: "(desconocido)"
             Log.d(
                 TAG,
-                "Servidor[$index] url=${server.embedUrl} host=$host headers=${server.headers}",
+                "Servidor[$index] url=${ServerResolver.safeUrlForLog(server.embedUrl)} " +
+                    "host=$host headers=${ServerResolver.redactHeaders(server.headers)}",
             )
         }
 
@@ -265,7 +296,7 @@ class MediaDetailActivity : AppCompatActivity() {
                 continue
             }
             if (cleaned.containsKey(url)) {
-                Log.d(TAG, "Servidor duplicado descartado: url=$url")
+                Log.d(TAG, "Servidor duplicado descartado: url=${ServerResolver.safeUrlForLog(url)}")
                 continue
             }
             val host = hostOf(url) ?: "Servidor"
@@ -277,7 +308,11 @@ class MediaDetailActivity : AppCompatActivity() {
             }
             val sanitized = server.copy(name = name, embedUrl = url)
             cleaned[url] = sanitized
-            Log.d(TAG, "Servidor limpio: name=$name url=$url host=$host headers=${sanitized.headers}")
+            Log.d(
+                TAG,
+                "Servidor limpio: name=$name url=${ServerResolver.safeUrlForLog(url)} " +
+                    "host=$host headers=${ServerResolver.redactHeaders(sanitized.headers)}",
+            )
         }
 
         val removed = rawServers.size - cleaned.size
@@ -291,9 +326,7 @@ class MediaDetailActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         val progress = ProgressBar(this).apply {
             isIndeterminate = true
-            indeterminateTintList = ColorStateList.valueOf(
-                ContextCompat.getColor(this@MediaDetailActivity, R.color.yoru_text_primary),
-            )
+            indeterminateTintList = ColorStateList.valueOf(YoruTheme.palette(this@MediaDetailActivity).accent)
         }
         return FrameLayout(this).apply {
             setPadding(
@@ -309,6 +342,7 @@ class MediaDetailActivity : AppCompatActivity() {
     private fun showServersDialog(episode: Episode, servers: List<VideoServer>) {
         if (isFinishing || isDestroyed) return
         if (servers.isEmpty()) {
+            AppSettings.setLastDiagnostic(this, getString(R.string.diag_no_servers))
             val dialog = MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.no_servers_title)
                 .setMessage(R.string.no_servers_message)
@@ -344,31 +378,25 @@ class MediaDetailActivity : AppCompatActivity() {
 
             if (video == null) {
                 val host = hostOf(server.embedUrl) ?: "(desconocido)"
+                AppSettings.setLastDiagnostic(
+                    this@MediaDetailActivity,
+                    getString(R.string.diag_server_needs_extraction),
+                )
                 Log.w(
                     TAG,
-                    "resolveVideo null para url=${server.embedUrl} host=$host " +
-                        "headers=${server.headers}",
+                    "resolveVideo null para url=${ServerResolver.safeUrlForLog(server.embedUrl)} " +
+                        "host=$host headers=${ServerResolver.redactHeaders(server.headers)}",
                 )
                 val dialog = MaterialAlertDialogBuilder(this@MediaDetailActivity)
                     .setTitle(R.string.needs_extraction_title)
                     .setMessage(R.string.needs_extraction_message)
                     .setPositiveButton(R.string.open_web_player) { _, _ ->
-                        startActivity(
-                            WebViewActivity.newIntent(
-                                context = this@MediaDetailActivity,
-                                url = server.embedUrl,
-                                headers = server.headers,
-                                title = server.name,
-                                mediaUrl = mediaUrl,
-                                mediaTitle = currentTitle,
-                                coverUrl = currentCoverUrl,
-                                episodeUrl = episode.url,
-                                episodeTitle = cleanSeoTitle(episode.title).ifBlank { episode.title },
-                                sourceId = source.id,
-                                sourceName = source.name,
-                                baseUrl = source.baseUrl,
-                                searchPathTemplate = source.searchPathTemplate,
-                            ),
+                        requestWebPlayer(
+                            url = server.embedUrl,
+                            headers = server.headers,
+                            title = server.name,
+                            episodeUrl = episode.url,
+                            episodeTitle = cleanSeoTitle(episode.title).ifBlank { episode.title },
                         )
                     }
                     .setNegativeButton(R.string.close, null)
@@ -379,8 +407,9 @@ class MediaDetailActivity : AppCompatActivity() {
                 val host = hostOf(server.embedUrl) ?: "(desconocido)"
                 Log.d(
                     TAG,
-                    "resolveVideo OK url=${server.embedUrl} host=$host " +
-                        "isHls=${video.isHls} headers=${video.headers}",
+                    "resolveVideo OK url=${ServerResolver.safeUrlForLog(server.embedUrl)} " +
+                        "host=$host isHls=${video.isHls} " +
+                        "headers=${ServerResolver.redactHeaders(video.headers)}",
                 )
                 val title = cleanSeoTitle(episode.title).ifBlank {
                     binding.mediaTitle.text?.toString().orEmpty()
@@ -407,19 +436,76 @@ class MediaDetailActivity : AppCompatActivity() {
     }
 
     private fun openWebPlayer(episode: Episode?) {
-        val targetUrl = episode?.url ?: mediaUrl
+        if (isFinishing || isDestroyed) return
+        val targetUrl = if (episode != null) {
+            SourceResolver.resolveEpisodeUrl(source, episode.url)
+        } else {
+            SourceResolver.resolveDetailUrl(source, mediaUrl)
+        }
         val episodeTitle = episode?.let { cleanSeoTitle(it.title).ifBlank { it.title } }
             ?: currentTitle
+        requestWebPlayer(
+            url = targetUrl,
+            headers = mapOf("Referer" to source.baseUrl),
+            title = episodeTitle,
+            episodeUrl = targetUrl,
+            episodeTitle = episodeTitle,
+        )
+    }
+
+    /**
+     * El respaldo WebView nunca se abre solo: si el extractor devolvió
+     * emptyList() o el modo estricto/ahorro está activo, exige confirmación.
+     */
+    private fun requestWebPlayer(
+        url: String,
+        headers: Map<String, String>,
+        title: String,
+        episodeUrl: String,
+        episodeTitle: String,
+    ) {
+        if (isFinishing || isDestroyed) return
+        val strict = AppSettings.isWebViewStrict(this)
+        val saver = AppSettings.isDataSaverActive(this)
+        if (!strict && !saver) {
+            launchWebPlayer(url, headers, title, episodeUrl, episodeTitle)
+            return
+        }
+        val reason = when {
+            strict && saver -> getString(R.string.web_confirm_reason_both)
+            strict -> getString(R.string.web_confirm_reason_strict)
+            else -> getString(R.string.web_confirm_reason_saver)
+        }
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.web_confirm_title)
+            .setMessage(reason)
+            .setPositiveButton(R.string.open_web_player) { _, _ ->
+                launchWebPlayer(url, headers, title, episodeUrl, episodeTitle)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.show()
+        dialog.animateIn()
+    }
+
+    private fun launchWebPlayer(
+        url: String,
+        headers: Map<String, String>,
+        title: String,
+        episodeUrl: String,
+        episodeTitle: String,
+    ) {
+        if (isFinishing || isDestroyed) return
         startActivity(
             WebViewActivity.newIntent(
                 context = this,
-                url = targetUrl,
-                headers = mapOf("Referer" to source.baseUrl),
-                title = episodeTitle,
+                url = url,
+                headers = headers,
+                title = title,
                 mediaUrl = mediaUrl,
                 mediaTitle = currentTitle,
                 coverUrl = currentCoverUrl,
-                episodeUrl = targetUrl,
+                episodeUrl = episodeUrl,
                 episodeTitle = episodeTitle,
                 sourceId = source.id,
                 sourceName = source.name,

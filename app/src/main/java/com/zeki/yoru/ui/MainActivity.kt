@@ -23,12 +23,14 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zeki.yoru.R
+import com.zeki.yoru.core.AppSettings
 import com.zeki.yoru.core.CrashLog
 import com.zeki.yoru.core.ExtractorConfig
 import com.zeki.yoru.core.Source
 import com.zeki.yoru.core.SourceResolver
 import com.zeki.yoru.core.SourceStorage
 import com.zeki.yoru.core.TaxonomyStorage
+import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ActivityMainBinding
 import com.zeki.yoru.databinding.DialogSourceBinding
 import kotlinx.coroutines.CancellationException
@@ -43,8 +45,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: SourceAdapter
     private var sourceDialog: AlertDialog? = null
     private var deleteDialog: AlertDialog? = null
+    private var appliedThemeSignature: String = ""
+    private val themeListener = AppSettings.ThemeChangeListener {
+        if (::binding.isInitialized) {
+            binding.root.post { if (!isFinishing && !isDestroyed) recreate() }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        YoruTheme.prepare(this)
+        appliedThemeSignature = AppSettings.themeSignature(this)
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -77,6 +87,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         refreshSources()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppSettings.addThemeListener(themeListener)
+        if (AppSettings.themeSignature(this) != appliedThemeSignature) {
+            binding.root.post { if (!isFinishing && !isDestroyed) recreate() }
+        }
+    }
+
+    override fun onStop() {
+        AppSettings.removeThemeListener(themeListener)
+        super.onStop()
     }
 
     override fun onResume() {
@@ -147,6 +170,8 @@ class MainActivity : AppCompatActivity() {
         dialogBinding.serverSelectorInput.setText(config.serverSelector)
         dialogBinding.paginationSelectorInput.setText(config.paginationSelector)
         dialogBinding.customCategoriesInput.setText(config.customCategories)
+        dialogBinding.detailTemplateInput.setText(config.detailTemplate)
+        dialogBinding.episodeTemplateInput.setText(config.episodeTemplate)
 
         val hasAdvanced = listOf(
             config.resultSelector,
@@ -154,6 +179,8 @@ class MainActivity : AppCompatActivity() {
             config.serverSelector,
             config.paginationSelector,
             config.customCategories,
+            config.detailTemplate,
+            config.episodeTemplate,
         ).any { it.isNotBlank() }
         dialogBinding.advancedContainer.visibility = if (hasAdvanced) View.VISIBLE else View.GONE
         dialogBinding.advancedToggle.setOnClickListener {
@@ -337,6 +364,12 @@ class MainActivity : AppCompatActivity() {
                             ?.toString()?.trim().orEmpty(),
                         customCategories = dialogBinding.customCategoriesInput.text?.toString()
                             ?.trim().orEmpty(),
+                        detailTemplate = SourceResolver.normalizeTemplate(
+                            dialogBinding.detailTemplateInput.text?.toString().orEmpty(),
+                        ),
+                        episodeTemplate = SourceResolver.normalizeTemplate(
+                            dialogBinding.episodeTemplateInput.text?.toString().orEmpty(),
+                        ),
                     ),
                 )
                 if (saved) dialog.dismiss()
@@ -520,9 +553,14 @@ class MainActivity : AppCompatActivity() {
         val baseUrl = dialogBinding.baseUrlInput.text?.toString()?.trim().orEmpty()
         val rawTemplate = dialogBinding.searchTemplateInput.text?.toString().orEmpty()
 
+        val detailTemplate = dialogBinding.detailTemplateInput.text?.toString().orEmpty()
+        val episodeTemplate = dialogBinding.episodeTemplateInput.text?.toString().orEmpty()
+
         dialogBinding.nameInputLayout.error = null
         dialogBinding.baseUrlInputLayout.error = null
         dialogBinding.searchTemplateInputLayout.error = null
+        dialogBinding.detailTemplateInputLayout.error = null
+        dialogBinding.episodeTemplateInputLayout.error = null
 
         var valid = true
 
@@ -539,6 +577,17 @@ class MainActivity : AppCompatActivity() {
         if (!SourceResolver.isTemplateValid(rawTemplate)) {
             dialogBinding.searchTemplateInputLayout.error =
                 getString(R.string.source_template_missing_placeholder)
+            valid = false
+        }
+
+        if (!SourceResolver.isOptionalTemplateValid(detailTemplate)) {
+            dialogBinding.detailTemplateInputLayout.error =
+                getString(R.string.source_optional_template_missing_placeholder)
+            valid = false
+        }
+        if (!SourceResolver.isOptionalTemplateValid(episodeTemplate)) {
+            dialogBinding.episodeTemplateInputLayout.error =
+                getString(R.string.source_optional_template_missing_placeholder)
             valid = false
         }
 

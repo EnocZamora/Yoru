@@ -82,6 +82,49 @@ object SourceResolver {
     fun isValidBaseUrl(raw: String): Boolean =
         normalizedBaseUrl(raw).toHttpUrlOrNull() != null
 
+    fun hasOptionalTemplatePlaceholder(rawTemplate: String): Boolean {
+        val normalized = normalizeTemplate(rawTemplate)
+        return normalized.contains("{url}") ||
+            normalized.contains("{id}") ||
+            normalized.contains("{slug}")
+    }
+
+    fun isOptionalTemplateValid(rawTemplate: String?): Boolean {
+        val normalized = normalizeTemplate(rawTemplate.orEmpty())
+        return normalized.isEmpty() || hasOptionalTemplatePlaceholder(normalized)
+    }
+
+    /**
+     * Aplica detailTemplate/episodeTemplate solo si están configuradas.
+     * Placeholders soportados: {url}, {id} y {slug}. Sin plantilla no altera la URL.
+     */
+    fun applyOptionalTemplate(
+        baseUrl: String,
+        rawTemplate: String,
+        rawUrl: String,
+    ): String {
+        val template = normalizeTemplate(rawTemplate)
+        if (template.isEmpty()) return rawUrl
+        if (!hasOptionalTemplatePlaceholder(template)) return rawUrl
+        val sourceUrl = rawUrl.trim()
+        val cleanPath = sourceUrl.substringBefore('?').substringBefore('#').trimEnd('/')
+        val segment = cleanPath.substringAfterLast('/').substringBefore('.')
+        val id = sourceUrl.toHttpUrlOrNull()?.queryParameter("id")
+            ?.takeIf { it.isNotBlank() }
+            ?: segment
+        val resolved = template
+            .replace("{url}", Uri.encode(sourceUrl))
+            .replace("{id}", Uri.encode(id))
+            .replace("{slug}", normalizeSlug(segment))
+        return resolveAgainst(baseUrl, resolved) ?: sourceUrl
+    }
+
+    fun resolveDetailUrl(source: Source, rawUrl: String): String =
+        applyOptionalTemplate(source.baseUrl, source.extractorConfig.detailTemplate, rawUrl)
+
+    fun resolveEpisodeUrl(source: Source, rawUrl: String): String =
+        applyOptionalTemplate(source.baseUrl, source.extractorConfig.episodeTemplate, rawUrl)
+
     fun normalizeTemplate(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""

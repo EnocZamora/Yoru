@@ -3,6 +3,7 @@ package com.zeki.yoru.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -29,7 +30,9 @@ import com.zeki.yoru.core.AppSettings
 import com.zeki.yoru.core.HistoryMetadata
 import com.zeki.yoru.core.HistoryStorage
 import com.zeki.yoru.core.HttpClient
+import com.zeki.yoru.core.ServerResolver
 import com.zeki.yoru.core.WebDataSaver
+import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ActivityWebviewBinding
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicInteger
@@ -39,7 +42,7 @@ class WebViewActivity : AppCompatActivity() {
     private lateinit var binding: ActivityWebviewBinding
     private var pageUrl: String = ""
     private var historyRecorded: Boolean = false
-    private var referer: String? = null
+    private var requestHeaders: Map<String, String> = emptyMap()
     private var userAgent: String = HttpClient.DEFAULT_UA
     private var dataSaverActive: Boolean = false
     private var historyStorage: HistoryStorage? = null
@@ -63,8 +66,10 @@ class WebViewActivity : AppCompatActivity() {
 
     private val hideTopBarRunnable = Runnable { hideTopBar() }
     private val hideNoticeRunnable = Runnable { binding.webNotice.fadeOut(150L) }
+    private val themeListener = AppSettings.ThemeChangeListener { applyThemeColors() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        YoruTheme.prepare(this)
         super.onCreate(savedInstanceState)
         binding = ActivityWebviewBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -74,8 +79,10 @@ class WebViewActivity : AppCompatActivity() {
         touchSlop = ViewConfiguration.get(this).scaledTouchSlop
 
         pageUrl = intent.getStringExtra(EXTRA_URL)?.trim().orEmpty()
-        referer = intent.getStringExtra(EXTRA_REFERER)
-        userAgent = intent.getStringExtra(EXTRA_USER_AGENT)
+        requestHeaders = loadHeaders(intent)
+        userAgent = requestHeaders.entries
+            .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
+            ?.value
             ?.takeIf { it.isNotBlank() }
             ?: HttpClient.DEFAULT_UA
 
@@ -130,6 +137,7 @@ class WebViewActivity : AppCompatActivity() {
             }
         })
 
+        applyThemeColors()
         configureWebView()
         configureGestures()
 
@@ -141,6 +149,12 @@ class WebViewActivity : AppCompatActivity() {
             showNoticeTemporarily()
             loadPage(pageUrl)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppSettings.addThemeListener(themeListener)
+        applyThemeColors()
     }
 
     override fun onPause() {
@@ -159,6 +173,7 @@ class WebViewActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        AppSettings.removeThemeListener(themeListener)
         // Registro al salir de la WebView efímera, nunca con timers.
         if (!historyRecorded) {
             historyMetadata?.let { metadata ->
@@ -201,7 +216,7 @@ class WebViewActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView() {
-        binding.webView.setBackgroundColor(getColor(R.color.yoru_bg))
+        binding.webView.setBackgroundColor(YoruTheme.palette(this).background)
         val settings = binding.webView.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -292,7 +307,11 @@ class WebViewActivity : AppCompatActivity() {
             ) {
                 if (isFinishing || isDestroyed || !::binding.isInitialized) return
                 if (request == null || request.isForMainFrame) {
-                    Log.w(TAG, "Error WebView: ${error?.description} url=${request?.url}")
+                    Log.w(
+                        TAG,
+                        "Error WebView: ${error?.description} " +
+                            "url=${ServerResolver.safeUrlForLog(request?.url?.toString().orEmpty())}",
+                    )
                     showError()
                     showTopBar(autoHide = false)
                 }
@@ -414,11 +433,43 @@ class WebViewActivity : AppCompatActivity() {
         showTopBar(autoHide = true)
     }
 
+    private fun applyThemeColors() {
+        if (!::binding.isInitialized) return
+        val palette = YoruTheme.palette(this)
+        binding.root.setBackgroundColor(palette.background)
+        binding.webView.setBackgroundColor(palette.background)
+        binding.topBar.setBackgroundColor(palette.overlay)
+        binding.webTitle.setTextColor(palette.textPrimary)
+        binding.backButton.imageTintList = ColorStateList.valueOf(palette.textPrimary)
+        binding.webProgress.progressTintList = ColorStateList.valueOf(palette.accent)
+        binding.webNotice.setTextColor(palette.textSecondary)
+        binding.webError.setTextColor(palette.error)
+        YoruTheme.applySystemBars(this, palette.background)
+    }
+
     private fun loadPage(url: String) {
-        val headers = mutableMapOf<String, String>()
-        referer?.takeIf { it.isNotBlank() }?.let { headers["Referer"] = it }
-        headers["User-Agent"] = userAgent
+        val headers = LinkedHashMap<String, String>(requestHeaders)
+        val hasReferer = headers.keys.any { it.equals("Referer", ignoreCase = true) }
+        if (!hasReferer) {
+            intent.getStringExtra(EXTRA_REFERER)?.takeIf { it.isNotBlank() }
+                ?.let { headers["Referer"] = it }
+        }
+        val hasUserAgent = headers.keys.any { it.equals("User-Agent", ignoreCase = true) }
+        if (!hasUserAgent) headers["User-Agent"] = userAgent
         binding.webView.loadUrl(url, headers)
+    }
+
+    private fun loadHeaders(intent: Intent): Map<String, String> {
+        val encoded = ServerResolver.decodeHeaders(
+            intent.getStringArrayListExtra(EXTRA_HEADERS),
+        )
+        if (encoded.isNotEmpty()) return encoded
+        val legacy = LinkedHashMap<String, String>()
+        intent.getStringExtra(EXTRA_REFERER)?.takeIf { it.isNotBlank() }
+            ?.let { legacy["Referer"] = it }
+        intent.getStringExtra(EXTRA_USER_AGENT)?.takeIf { it.isNotBlank() }
+            ?.let { legacy["User-Agent"] = it }
+        return legacy
     }
 
     private fun showError() {
@@ -436,6 +487,7 @@ class WebViewActivity : AppCompatActivity() {
         private const val TAG = "WebViewActivity"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_URL = "url"
+        private const val EXTRA_HEADERS = "headers"
         private const val EXTRA_REFERER = "referer"
         private const val EXTRA_USER_AGENT = "userAgent"
         private const val EXTRA_MEDIA_URL = "mediaUrl"
@@ -477,6 +529,10 @@ class WebViewActivity : AppCompatActivity() {
             putExtra(EXTRA_SOURCE_NAME, sourceName)
             putExtra(EXTRA_BASE_URL, baseUrl)
             putExtra(EXTRA_SEARCH_TEMPLATE, searchPathTemplate)
+            putStringArrayListExtra(
+                EXTRA_HEADERS,
+                ServerResolver.encodeHeaders(headers),
+            )
             headers.entries
                 .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
                 ?.value

@@ -9,11 +9,13 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zeki.yoru.R
+import com.zeki.yoru.core.AppSettings
 import com.zeki.yoru.core.HistoryStorage
 import com.zeki.yoru.core.LibraryEntry
 import com.zeki.yoru.core.LibraryStorage
 import com.zeki.yoru.core.SearchHistoryStorage
 import com.zeki.yoru.core.ViewingOrigin
+import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ActivityAccountSectionBinding
 import java.util.Locale
 
@@ -48,8 +50,16 @@ class AccountSectionActivity : AppCompatActivity() {
     private lateinit var adapter: AccountListAdapter
     private var section: AccountSection = AccountSection.FAVORITES
     private var reloadCoversOnResume = false
+    private var appliedThemeSignature: String = ""
+    private val themeListener = AppSettings.ThemeChangeListener {
+        if (::binding.isInitialized) {
+            binding.root.post { if (!isFinishing && !isDestroyed) recreate() }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        YoruTheme.prepare(this)
+        appliedThemeSignature = AppSettings.themeSignature(this)
         super.onCreate(savedInstanceState)
         section = AccountSection.fromKey(intent.getStringExtra(EXTRA_SECTION))
         binding = ActivityAccountSectionBinding.inflate(layoutInflater)
@@ -94,6 +104,14 @@ class AccountSectionActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        AppSettings.addThemeListener(themeListener)
+        if (AppSettings.themeSignature(this) != appliedThemeSignature) {
+            binding.root.post { if (!isFinishing && !isDestroyed) recreate() }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         refreshSection()
@@ -104,6 +122,7 @@ class AccountSectionActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        AppSettings.removeThemeListener(themeListener)
         if (::adapter.isInitialized) adapter.cancelAllCovers()
         reloadCoversOnResume = true
         super.onStop()

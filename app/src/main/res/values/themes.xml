@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Yoru" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.Yoru" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/yoru_bg</item>
         <item name="android:statusBarColor">@color/yoru_bg</item>
         <item name="android:navigationBarColor">@color/yoru_bg</item>
         <item name="android:colorBackground">@color/yoru_bg</item>
-        <item name="colorPrimary">@color/yoru_text_primary</item>
-        <item name="colorOnPrimary">@color/yoru_bg</item>
-        <item name="colorSecondary">@color/yoru_text_primary</item>
-        <item name="colorOnSecondary">@color/yoru_bg</item>
+        <item name="colorPrimary">?attr/yoruAccent</item>
+        <item name="colorOnPrimary">?attr/yoruOnAccent</item>
+        <item name="colorSecondary">?attr/yoruAccent</item>
+        <item name="colorOnSecondary">?attr/yoruOnAccent</item>
         <item name="colorSurface">@color/yoru_surface</item>
         <item name="colorOnSurface">@color/yoru_text_primary</item>
         <item name="colorSurfaceVariant">@color/yoru_surface</item>
@@ -16,9 +16,21 @@
         <item name="colorOutline">@color/yoru_border</item>
         <item name="colorOnBackground">@color/yoru_text_primary</item>
         <item name="colorError">@color/yoru_error</item>
-        <item name="colorControlActivated">@color/yoru_text_primary</item>
+        <item name="colorControlActivated">?attr/yoruAccent</item>
         <item name="colorControlNormal">@color/yoru_text_secondary</item>
-        <item name="colorAccent">@color/yoru_text_primary</item>
+        <item name="colorAccent">?attr/yoruAccent</item>
+        <item name="yoruAccent">@color/yoru_accent_yoru</item>
+        <item name="yoruOnAccent">@color/yoru_on_accent_yoru</item>
+    </style>
+
+    <style name="ThemeOverlay.Yoru.AccentAmber" parent="">
+        <item name="yoruAccent">@color/yoru_accent_amber</item>
+        <item name="yoruOnAccent">@color/yoru_on_accent_amber</item>
+    </style>
+
+    <style name="ThemeOverlay.Yoru.AccentJade" parent="">
+        <item name="yoruAccent">@color/yoru_accent_jade</item>
+        <item name="yoruOnAccent">@color/yoru_on_accent_jade</item>
     </style>
 
     <style name="YoruActionButton">
@@ -33,7 +45,7 @@
         <item name="android:paddingTop">10dp</item>
         <item name="android:paddingEnd">16dp</item>
         <item name="android:paddingBottom">10dp</item>
-        <item name="android:textColor">@color/yoru_text_primary</item>
+        <item name="android:textColor">?attr/yoruOnAccent</item>
         <item name="android:textSize">13sp</item>
     </style>
 

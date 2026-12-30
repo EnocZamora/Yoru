@@ -8,4 +8,12 @@
     <color name="yoru_error">#E57373</color>
     <color name="yoru_overlay">#CC0B0B0D</color>
     <color name="yoru_notice_bg">#E617171A</color>
+    <color name="yoru_accent_yoru">#D8A657</color>
+    <color name="yoru_on_accent_yoru">#0B0B0D</color>
+    <color name="yoru_accent_amber">#E8B86D</color>
+    <color name="yoru_on_accent_amber">#1B1A18</color>
+    <color name="yoru_accent_jade">#7FB7A4</color>
+    <color name="yoru_on_accent_jade">#0B0B0D</color>
+    <color name="yoru_player_scrim">#990B0B0D</color>
+    <color name="yoru_media_black">#000000</color>
 </resources>

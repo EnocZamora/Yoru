@@ -18,7 +18,7 @@
         android:id="@+id/playerTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#990B0B0D"
+        android:background="@color/yoru_player_scrim"
         android:ellipsize="end"
         android:maxLines="1"
         android:paddingStart="16dp"

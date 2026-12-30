@@ -4,12 +4,12 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.zeki.yoru.R
 import com.zeki.yoru.core.CoverLoader
+import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ItemAccountEntryBinding
 import kotlinx.coroutines.CoroutineScope
 
@@ -110,19 +110,15 @@ class AccountListAdapter(
                 binding.accountBadge.visibility = View.GONE
                 return
             }
-            val context = binding.root.context
+            val palette = YoruTheme.palette(binding.root.context)
             binding.accountBadge.text = badge
             binding.accountBadge.visibility = View.VISIBLE
             if (item.badgeEmphasized) {
                 binding.accountBadge.setBackgroundResource(R.drawable.bg_badge_solid)
-                binding.accountBadge.setTextColor(
-                    ContextCompat.getColor(context, R.color.yoru_bg),
-                )
+                binding.accountBadge.setTextColor(palette.onAccent)
             } else {
                 binding.accountBadge.setBackgroundResource(R.drawable.bg_badge_outline)
-                binding.accountBadge.setTextColor(
-                    ContextCompat.getColor(context, R.color.yoru_text_secondary),
-                )
+                binding.accountBadge.setTextColor(palette.textSecondary)
             }
         }
 

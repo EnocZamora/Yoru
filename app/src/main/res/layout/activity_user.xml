@@ -466,6 +466,89 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="28dp"
                 android:letterSpacing="0.08"
+                android:text="@string/appearance_title"
+                android:textColor="@color/yoru_text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/theme_mode_title"
+                android:textColor="@color/yoru_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/themeModeGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="vertical">
+
+                <RadioButton
+                    android:id="@+id/themeDark"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/theme_dark_yoru"
+                    android:textColor="@color/yoru_text_primary"
+                    android:textSize="14sp" />
+
+                <RadioButton
+                    android:id="@+id/themeLight"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/theme_light_sober"
+                    android:textColor="@color/yoru_text_primary"
+                    android:textSize="14sp" />
+            </RadioGroup>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/theme_accent_title"
+                android:textColor="@color/yoru_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/accentGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="vertical">
+
+                <RadioButton
+                    android:id="@+id/accentYoru"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/theme_accent_yoru"
+                    android:textColor="@color/yoru_text_primary"
+                    android:textSize="14sp" />
+
+                <RadioButton
+                    android:id="@+id/accentAmber"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/theme_accent_amber"
+                    android:textColor="@color/yoru_text_primary"
+                    android:textSize="14sp" />
+
+                <RadioButton
+                    android:id="@+id/accentJade"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/theme_accent_jade"
+                    android:textColor="@color/yoru_text_primary"
+                    android:textSize="14sp" />
+            </RadioGroup>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:letterSpacing="0.08"
                 android:text="@string/data_saver_title"
                 android:textColor="@color/yoru_text_secondary"
                 android:textSize="12sp" />
@@ -519,6 +602,99 @@
                     android:textColor="@color/yoru_text_primary"
                     android:textSize="14sp" />
             </RadioGroup>
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/webViewStrictSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/webview_strict_label"
+                android:textColor="@color/yoru_text_primary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/webview_strict_description"
+                android:textColor="@color/yoru_text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:letterSpacing="0.08"
+                android:text="@string/cache_title"
+                android:textColor="@color/yoru_text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/coverCacheStats"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingMultiplier="1.15"
+                android:textColor="@color/yoru_text_primary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/clearCoverCacheButton"
+                style="@style/YoruActionButton"
+                android:layout_width="match_parent"
+                android:layout_marginTop="10dp"
+                android:text="@string/cache_clear_action" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:letterSpacing="0.08"
+                android:text="@string/templates_title"
+                android:textColor="@color/yoru_text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/templatesSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingMultiplier="1.15"
+                android:textColor="@color/yoru_text_primary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/resetTemplatesButton"
+                style="@style/YoruActionButton"
+                android:layout_width="match_parent"
+                android:layout_marginTop="10dp"
+                android:text="@string/templates_reset_action" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:letterSpacing="0.08"
+                android:text="@string/diagnostic_title"
+                android:textColor="@color/yoru_text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/lastDiagnosticText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingMultiplier="1.15"
+                android:textColor="@color/yoru_text_primary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/clearDiagnosticButton"
+                style="@style/YoruActionButton"
+                android:layout_width="match_parent"
+                android:layout_marginTop="10dp"
+                android:text="@string/diagnostic_clear_action" />
 
             <LinearLayout
                 android:layout_width="match_parent"

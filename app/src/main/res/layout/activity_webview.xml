@@ -96,7 +96,7 @@
         android:id="@+id/fullscreenContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#000000"
+        android:background="@color/yoru_media_black"
         android:clickable="true"
         android:focusable="true"
         android:visibility="gone" />

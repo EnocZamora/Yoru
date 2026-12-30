@@ -129,7 +129,8 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
         }
 
     override suspend fun getMediaInfo(url: String): MediaInfo = withContext(Dispatchers.IO) {
-        val pageUrl = SourceResolver.resolveAgainst(source.baseUrl, url) ?: url
+        val resolved = SourceResolver.resolveAgainst(source.baseUrl, url) ?: url
+        val pageUrl = SourceResolver.resolveDetailUrl(source, resolved)
         val html = HttpClient.fetchHtml(pageUrl, referer = source.baseUrl)
         val doc = Jsoup.parse(html, pageUrl)
         val title = firstText(doc, listOf(config.detailTitleSelector, config.titleSelector))
@@ -210,19 +211,8 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
             }
         }
 
-    override suspend fun resolveVideo(server: VideoServer): VideoSource? {
-        val url = server.embedUrl.trim()
-        if (url.isEmpty()) return null
-        return if (ServerResolver.isDirectMediaUrl(url)) {
-            VideoSource(
-                url = url,
-                isHls = ServerResolver.isHlsUrl(url),
-                headers = server.headers,
-            )
-        } else {
-            null
-        }
-    }
+    override suspend fun resolveVideo(server: VideoServer): VideoSource? =
+        ServerResolver.directVideoSource(server)
 
     override fun defaultCatalogUrl(): String = source.baseUrl.trimEnd('/') + "/"
 
@@ -367,7 +357,8 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
             } else {
                 element.selectFirst("a[href]") ?: continue
             }
-            val href = SourceResolver.resolveAgainst(pageUrl, anchor.attr("href")) ?: continue
+            val rawHref = SourceResolver.resolveAgainst(pageUrl, anchor.attr("href")) ?: continue
+            val href = SourceResolver.resolveEpisodeUrl(source, rawHref)
             if (href == pageUrl || isAssetUrl(href)) continue
             val rawTitle = anchor.text().trim()
                 .replace(Regex("""\s+"""), " ")

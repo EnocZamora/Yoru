@@ -263,6 +263,44 @@
                     android:maxLines="3"
                     android:textColor="@color/yoru_text_primary" />
             </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/detailTemplateInputLayout"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:hint="@string/source_detail_template_hint"
+                app:boxStrokeColor="@color/yoru_text_secondary"
+                app:hintTextColor="@color/yoru_text_secondary">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/detailTemplateInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textUri"
+                    android:maxLines="1"
+                    android:textColor="@color/yoru_text_primary" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/episodeTemplateInputLayout"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:hint="@string/source_episode_template_hint"
+                app:boxStrokeColor="@color/yoru_text_secondary"
+                app:hintTextColor="@color/yoru_text_secondary">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/episodeTemplateInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textUri"
+                    android:maxLines="1"
+                    android:textColor="@color/yoru_text_primary" />
+            </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

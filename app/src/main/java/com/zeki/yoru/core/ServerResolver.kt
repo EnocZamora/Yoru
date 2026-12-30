@@ -82,4 +82,55 @@ object ServerResolver {
 
     fun isHlsUrl(url: String): Boolean =
         url.trim().lowercase(Locale.ROOT).substringBefore('?').contains(".m3u8")
+
+    /** Resuelve un VideoServer directo (HLS/MP4) usando una única heurística. */
+    fun directVideoSource(server: VideoServer): VideoSource? {
+        val url = server.embedUrl.trim()
+        if (url.isEmpty()) return null
+        val hls = isHlsUrl(url)
+        if (!hls && !isDirectMediaUrl(url)) return null
+        return VideoSource(url = url, isHls = hls, headers = server.headers)
+    }
+
+    /** Codifica headers completos para extras de Intent sin perder claves. */
+    fun encodeHeaders(headers: Map<String, String>): ArrayList<String> {
+        val result = ArrayList<String>(headers.size * 2)
+        headers.forEach { (key, value) ->
+            if (key.isNotBlank()) {
+                result.add(key)
+                result.add(value)
+            }
+        }
+        return result
+    }
+
+    fun decodeHeaders(values: List<String>?): Map<String, String> {
+        if (values.isNullOrEmpty()) return emptyMap()
+        val result = LinkedHashMap<String, String>()
+        var index = 0
+        while (index + 1 < values.size) {
+            val key = values[index]
+            val value = values[index + 1]
+            if (key.isNotBlank()) result[key] = value
+            index += 2
+        }
+        return result
+    }
+
+    /** URL segura para logs: conserva origen/ruta y descarta query, fragmento y userinfo. */
+    fun safeUrlForLog(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return "(vacía)"
+        val parsed = trimmed.toHttpUrlOrNull() ?: return "(url no válida)"
+        val path = parsed.encodedPath.takeIf { it.isNotBlank() } ?: "/"
+        return "${parsed.scheme}://${parsed.host}$path"
+    }
+
+    /** Nunca registra valores de headers; solo nombres y si están presentes. */
+    fun redactHeaders(headers: Map<String, String>): String {
+        if (headers.isEmpty()) return "{}"
+        return headers.keys.sorted().joinToString(prefix = "{", postfix = "}") { key ->
+            "$key=[redactado]"
+        }
+    }
 }
