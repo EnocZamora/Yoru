@@ -30,6 +30,8 @@ class AccountListAdapter(
     private val scope: CoroutineScope,
 ) : ListAdapter<AccountItem, AccountListAdapter.ViewHolder>(DiffCallback) {
 
+    private val activeHolders = mutableSetOf<ViewHolder>()
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemAccountEntryBinding.inflate(
             LayoutInflater.from(parent.context),
@@ -40,12 +42,30 @@ class AccountListAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        activeHolders.add(holder)
         holder.bind(getItem(position), scope)
+    }
+
+    override fun onViewDetachedFromWindow(holder: ViewHolder) {
+        super.onViewDetachedFromWindow(holder)
+        activeHolders.remove(holder)
+        holder.cancelCover()
     }
 
     override fun onViewRecycled(holder: ViewHolder) {
         super.onViewRecycled(holder)
+        activeHolders.remove(holder)
         holder.cancelCover()
+    }
+
+    /** Cancela todas las cargas de portada pendientes al salir del módulo. */
+    fun cancelAllCovers() {
+        activeHolders.toList().forEach { it.cancelCover() }
+    }
+
+    fun release() {
+        cancelAllCovers()
+        activeHolders.clear()
     }
 
     class ViewHolder(
@@ -84,10 +104,6 @@ class AccountListAdapter(
             }
         }
 
-        fun cancelCover() {
-            CoverLoader.cancel(binding.accountCover)
-        }
-
         private fun bindBadge(item: AccountItem) {
             val badge = item.badge
             if (badge.isNullOrBlank()) {
@@ -108,6 +124,10 @@ class AccountListAdapter(
                     ContextCompat.getColor(context, R.color.yoru_text_secondary),
                 )
             }
+        }
+
+        fun cancelCover() {
+            CoverLoader.cancel(binding.accountCover)
         }
 
         private fun setOptionalText(view: TextView, text: String?) {

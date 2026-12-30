@@ -180,6 +180,11 @@ object CoverLoader {
 
             if (request.imageView.tag !== request) return@launch
             request.finished = true
+            request.attachListener?.let { listener ->
+                request.imageView.removeOnAttachStateChangeListener(listener)
+            }
+            request.attachListener = null
+            request.job = null
             if (bitmap != null && !bitmap.isRecycled) {
                 displayBitmap(request.imageView, bitmap, animate = true)
             } else {

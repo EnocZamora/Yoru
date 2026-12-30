@@ -33,17 +33,19 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
 
     override suspend fun search(query: String): List<SearchResult> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
-        runCatching {
+        try {
             val url = SourceResolver.buildSearchUrl(source, query)
-            if (url.isBlank()) return@runCatching emptyList<SearchResult>()
+            if (url.isBlank()) return@withContext emptyList()
             val pages = fetchPages(url, maxPages = MAX_SEARCH_PAGES, referer = source.baseUrl)
             val results = LinkedHashMap<String, SearchResult>()
             for ((pageUrl, doc) in pages) {
                 parseResults(doc, pageUrl).forEach { results.putIfAbsent(it.url, it) }
             }
             results.values.take(MAX_RESULTS).toList()
-        }.getOrElse {
-            Log.w(TAG, "search falló: ${it.message}")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "search falló: ${e.message}")
             emptyList()
         }
     }
@@ -57,7 +59,7 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
                 url = defaultCatalogUrl(),
                 section = "all",
             )
-            runCatching {
+            try {
                 val html = HttpClient.fetchHtml(defaultCatalogUrl(), referer = source.baseUrl)
                 val doc = Jsoup.parse(html, defaultCatalogUrl())
                 val categories = LinkedHashMap<String, CatalogCategory>()
@@ -90,8 +92,10 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
                     )
                 }
                 if (categories.size <= 1) emptyList() else categories.values.toList()
-            }.getOrElse {
-                Log.w(TAG, "getCatalogCategories falló: ${it.message}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "getCatalogCategories falló: ${e.message}")
                 emptyList()
             }
         }
@@ -100,7 +104,7 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
         withContext(Dispatchers.IO) {
             val startUrl = SourceResolver.resolveAgainst(source.baseUrl, category.url)
                 ?: return@withContext emptyList()
-            runCatching {
+            try {
                 val pages = fetchPages(startUrl, maxPages = MAX_CATALOG_PAGES, referer = source.baseUrl)
                 val results = LinkedHashMap<String, SearchResult>()
                 for ((pageUrl, doc) in pages) {
@@ -116,8 +120,10 @@ class GenericHtmlExtractor(override val source: Source) : SourceExtractor {
                     }
                 }
                 results.values.take(MAX_RESULTS).toList()
-            }.getOrElse {
-                Log.w(TAG, "getCatalog falló (${category.id}): ${it.message}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "getCatalog falló (${category.id}): ${e.message}")
                 emptyList()
             }
         }

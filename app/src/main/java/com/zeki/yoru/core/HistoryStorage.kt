@@ -202,6 +202,14 @@ class HistoryStorage(context: Context) {
         writeData(emptyList(), emptyList())
     }
 
+    /** Quita el progreso pendiente de una serie (p. ej. al marcarla completada). */
+    @Synchronized
+    fun removeViewingForMedia(mediaUrl: String) {
+        val current = readData()
+        val filtered = current.first.filterNot { it.mediaUrl == mediaUrl }
+        if (filtered.size != current.first.size) writeData(filtered, current.second)
+    }
+
     @Synchronized
     fun removeViewing(mediaUrl: String, episodeUrl: String) {
         val current = readData()

@@ -13,6 +13,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -37,6 +38,7 @@ class WebViewActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityWebviewBinding
     private var pageUrl: String = ""
+    private var historyRecorded: Boolean = false
     private var referer: String? = null
     private var userAgent: String = HttpClient.DEFAULT_UA
     private var dataSaverActive: Boolean = false
@@ -158,14 +160,22 @@ class WebViewActivity : AppCompatActivity() {
 
     override fun onStop() {
         // Registro al salir de la WebView efímera, nunca con timers.
-        historyMetadata?.let { metadata ->
-            historyStorage?.recordWebView(metadata)
+        if (!historyRecorded) {
+            historyMetadata?.let { metadata ->
+                runCatching {
+                    historyStorage?.recordWebView(metadata)
+                    historyRecorded = true
+                }
+            }
         }
         super.onStop()
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        runCatching { fullscreenCallback?.onCustomViewHidden() }
+        fullscreenCallback = null
+        fullscreenView = null
         if (::binding.isInitialized) {
             binding.topBar.animate().cancel()
             binding.webNotice.animate().cancel()
@@ -182,11 +192,10 @@ class WebViewActivity : AppCompatActivity() {
                 clearHistory()
                 clearCache(true)
                 removeAllViews()
+                (parent as? ViewGroup)?.removeView(this)
                 destroy()
             }
         }
-        fullscreenView = null
-        fullscreenCallback = null
         super.onDestroy()
     }
 
@@ -212,6 +221,7 @@ class WebViewActivity : AppCompatActivity() {
 
         binding.webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (isFinishing || isDestroyed || !::binding.isInitialized) return
                 binding.webProgress.progress = newProgress
                 if (newProgress in 1..99) {
                     binding.webProgress.fadeIn(120L)
@@ -224,7 +234,7 @@ class WebViewActivity : AppCompatActivity() {
                 view: View?,
                 callback: WebChromeClient.CustomViewCallback?,
             ) {
-                if (view == null) return
+                if (view == null || isFinishing || isDestroyed || !::binding.isInitialized) return
                 if (fullscreenView != null) {
                     callback?.onCustomViewHidden()
                     return
@@ -247,12 +257,14 @@ class WebViewActivity : AppCompatActivity() {
             }
 
             override fun onHideCustomView() {
+                if (isFinishing || isDestroyed || !::binding.isInitialized) return
                 exitFullscreen()
             }
         }
 
         binding.webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                if (isFinishing || isDestroyed || !::binding.isInitialized) return
                 WebDataSaver.hostKey(url?.let { Uri.parse(it).host })?.let { host ->
                     pageHost = host
                     documentHosts.add(host)
@@ -265,6 +277,7 @@ class WebViewActivity : AppCompatActivity() {
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
+                if (isFinishing || isDestroyed || !::binding.isInitialized) return
                 binding.webProgress.fadeOut(120L, keepSpace = true)
                 binding.webError.fadeOut()
                 showTopBar(autoHide = true)
@@ -277,6 +290,7 @@ class WebViewActivity : AppCompatActivity() {
                 request: WebResourceRequest?,
                 error: WebResourceError?,
             ) {
+                if (isFinishing || isDestroyed || !::binding.isInitialized) return
                 if (request == null || request.isForMainFrame) {
                     Log.w(TAG, "Error WebView: ${error?.description} url=${request?.url}")
                     showError()
@@ -353,7 +367,7 @@ class WebViewActivity : AppCompatActivity() {
     }
 
     private fun showTopBar(autoHide: Boolean) {
-        if (fullscreenView != null) return
+        if (fullscreenView != null || isFinishing || isDestroyed || !::binding.isInitialized) return
         topBarVisible = true
         binding.topBar.fadeIn(150L)
         if (autoHide) {
@@ -372,7 +386,7 @@ class WebViewActivity : AppCompatActivity() {
 
     private fun hideTopBar() {
         handler.removeCallbacks(hideTopBarRunnable)
-        if (!topBarVisible) return
+        if (!topBarVisible || isFinishing || isDestroyed || !::binding.isInitialized) return
         topBarVisible = false
         binding.topBar.fadeOut(150L, keepSpace = true)
     }
@@ -382,13 +396,14 @@ class WebViewActivity : AppCompatActivity() {
     }
 
     private fun showNoticeTemporarily() {
-        if (fullscreenView != null) return
+        if (fullscreenView != null || isFinishing || isDestroyed || !::binding.isInitialized) return
         handler.removeCallbacks(hideNoticeRunnable)
         binding.webNotice.fadeIn(180L)
         handler.postDelayed(hideNoticeRunnable, NOTICE_DURATION_MS)
     }
 
     private fun exitFullscreen() {
+        if (!::binding.isInitialized) return
         val callback = fullscreenCallback
         fullscreenView = null
         fullscreenCallback = null
@@ -407,6 +422,7 @@ class WebViewActivity : AppCompatActivity() {
     }
 
     private fun showError() {
+        if (isFinishing || isDestroyed || !::binding.isInitialized) return
         binding.webProgress.fadeOut(120L, keepSpace = true)
         binding.webError.text = getString(R.string.web_player_error)
         binding.webError.fadeIn()

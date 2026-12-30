@@ -1,18 +1,29 @@
 package com.zeki.yoru.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
+import android.text.InputType
+import android.util.Log
 import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zeki.yoru.R
+import com.zeki.yoru.core.CrashLog
 import com.zeki.yoru.core.ExtractorConfig
 import com.zeki.yoru.core.Source
 import com.zeki.yoru.core.SourceResolver
@@ -20,6 +31,7 @@ import com.zeki.yoru.core.SourceStorage
 import com.zeki.yoru.core.TaxonomyStorage
 import com.zeki.yoru.databinding.ActivityMainBinding
 import com.zeki.yoru.databinding.DialogSourceBinding
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -29,6 +41,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var storage: SourceStorage
     private lateinit var taxonomyStorage: TaxonomyStorage
     private lateinit var adapter: SourceAdapter
+    private var sourceDialog: AlertDialog? = null
+    private var deleteDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,7 +53,7 @@ class MainActivity : AppCompatActivity() {
         taxonomyStorage = TaxonomyStorage(this)
 
         adapter = SourceAdapter(
-            onEdit = { source -> showSourceDialog(source) },
+            onEdit = { source -> showSourceDialogSafe(source) },
             onToggle = { source ->
                 storage.toggleEnabled(source.id)
                 refreshSources()
@@ -52,9 +66,14 @@ class MainActivity : AppCompatActivity() {
 
         binding.sourcesRecyclerView.layoutManager = LinearLayoutManager(this)
         binding.sourcesRecyclerView.adapter = adapter
-        binding.addSourceFab.setOnClickListener { showSourceDialog(null) }
+        binding.addSourceFab.setOnClickListener { showSourceDialogSafe(null) }
         binding.userButton.setOnClickListener {
             startActivity(Intent(this, UserActivity::class.java))
+        }
+        // Acceso discreto al diagnóstico local: pulsación larga en el título.
+        binding.titleText.setOnLongClickListener {
+            showCrashLogDialog()
+            true
         }
 
         refreshSources()
@@ -65,6 +84,14 @@ class MainActivity : AppCompatActivity() {
         refreshSources()
     }
 
+    override fun onDestroy() {
+        sourceDialog?.let { dialog -> runCatching { if (dialog.isShowing) dialog.dismiss() } }
+        sourceDialog = null
+        deleteDialog?.let { dialog -> runCatching { if (dialog.isShowing) dialog.dismiss() } }
+        deleteDialog = null
+        super.onDestroy()
+    }
+
     private fun refreshSources() {
         val sources = storage.getSources()
         adapter.submitList(sources)
@@ -72,6 +99,30 @@ class MainActivity : AppCompatActivity() {
             binding.emptyState.fadeIn()
         } else {
             binding.emptyState.fadeOut()
+        }
+    }
+
+    /**
+     * Nunca deja escapar una excepción al pulsar "Añadir fuente": si el
+     * formulario avanzado falla al inflarse o configurarse, se registra el
+     * stacktrace saneado y se abre un formulario simple programático.
+     */
+    private fun showSourceDialogSafe(existing: Source?) {
+        if (isFinishing || isDestroyed) return
+        try {
+            showSourceDialog(existing)
+        } catch (e: Exception) {
+            Log.e(TAG, "Fallo al abrir el diálogo avanzado de fuente", e)
+            CrashLog.recordCaught(this, e)
+            sourceDialog?.let { dialog -> runCatching { if (dialog.isShowing) dialog.dismiss() } }
+            sourceDialog = null
+            try {
+                showFallbackSourceDialog(existing)
+            } catch (fallbackError: Exception) {
+                Log.e(TAG, "Fallo al abrir el diálogo de respaldo", fallbackError)
+                CrashLog.recordCaught(this, fallbackError)
+                Toast.makeText(this, R.string.source_dialog_error, Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -216,47 +267,65 @@ class MainActivity : AppCompatActivity() {
             dialogBinding.testResult.visibility = View.VISIBLE
             dialogBinding.testResult.text = getString(R.string.source_testing)
             lifecycleScope.launch {
-                val result = SourceResolver.testConnection(candidate)
-                if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
-                dialogBinding.testButton.isEnabled = true
-                dialogBinding.testButton.text = getString(R.string.source_test_connection)
-                dialogBinding.testResult.visibility = View.VISIBLE
-                val codeText = result.httpCode?.toString() ?: getString(R.string.source_http_none)
-                val redirectedText = getString(
-                    if (result.redirected) R.string.source_yes else R.string.source_no,
-                )
-                val blockText = getString(
-                    if (result.possibleBlock) {
-                        R.string.source_block_hint_possible
-                    } else {
-                        R.string.source_block_hint_none
-                    },
-                )
-                dialogBinding.testResult.text = getString(
-                    R.string.source_test_result_format,
-                    result.message,
-                    result.requestedUrl.ifBlank { "—" },
-                    result.finalUrl ?: "—",
-                    codeText,
-                    redirectedText,
-                    blockText,
-                    result.adapterLabel,
-                )
+                try {
+                    val result = SourceResolver.testConnection(candidate)
+                    if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
+                    dialogBinding.testButton.isEnabled = true
+                    dialogBinding.testButton.text = getString(R.string.source_test_connection)
+                    dialogBinding.testResult.visibility = View.VISIBLE
+                    val codeText = result.httpCode?.toString() ?: getString(R.string.source_http_none)
+                    val redirectedText = getString(
+                        if (result.redirected) R.string.source_yes else R.string.source_no,
+                    )
+                    val blockText = getString(
+                        if (result.possibleBlock) {
+                            R.string.source_block_hint_possible
+                        } else {
+                            R.string.source_block_hint_none
+                        },
+                    )
+                    dialogBinding.testResult.text = getString(
+                        R.string.source_test_result_format,
+                        result.message,
+                        result.requestedUrl.ifBlank { "—" },
+                        result.finalUrl ?: "—",
+                        codeText,
+                        redirectedText,
+                        blockText,
+                        result.adapterLabel,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Prueba de conexión falló inesperadamente", e)
+                    CrashLog.recordCaught(this@MainActivity, e)
+                    if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
+                    dialogBinding.testButton.isEnabled = true
+                    dialogBinding.testButton.text = getString(R.string.source_test_connection)
+                    dialogBinding.testResult.visibility = View.VISIBLE
+                    dialogBinding.testResult.text =
+                        getString(R.string.source_dialog_error)
+                }
             }
         }
 
         dialog.setOnShowListener {
-            dialog.animateIn()
+            runCatching { dialog.animateIn() }
             dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                if (validate(dialogBinding)) {
-                    val name = dialogBinding.nameInput.text?.toString()?.trim().orEmpty()
-                    val baseUrl = SourceResolver.normalizedBaseUrl(
-                        dialogBinding.baseUrlInput.text?.toString().orEmpty(),
-                    )
-                    val templateInput = SourceResolver.normalizeTemplate(
-                        dialogBinding.searchTemplateInput.text?.toString().orEmpty(),
-                    )
-                    val newConfig = ExtractorConfig(
+                val valid = try {
+                    validate(dialogBinding)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Validación de fuente falló", e)
+                    CrashLog.recordCaught(this, e)
+                    false
+                }
+                if (!valid) return@setOnClickListener
+                val saved = saveSource(
+                    existing = existing,
+                    name = dialogBinding.nameInput.text?.toString()?.trim().orEmpty(),
+                    rawBaseUrl = dialogBinding.baseUrlInput.text?.toString().orEmpty(),
+                    rawTemplate = dialogBinding.searchTemplateInput.text?.toString().orEmpty(),
+                    config = ExtractorConfig(
                         resultSelector = dialogBinding.resultSelectorInput.text?.toString()
                             ?.trim().orEmpty(),
                         episodeSelector = dialogBinding.episodeSelectorInput.text?.toString()
@@ -267,51 +336,182 @@ class MainActivity : AppCompatActivity() {
                             ?.toString()?.trim().orEmpty(),
                         customCategories = dialogBinding.customCategoriesInput.text?.toString()
                             ?.trim().orEmpty(),
-                    )
-                    val draft = existing?.let {
-                        it.copy(
-                            name = name,
-                            baseUrl = baseUrl,
-                            adapterId = it.adapterId,
-                            extractorConfig = newConfig,
-                        )
-                    } ?: Source(
-                        id = UUID.randomUUID().toString(),
-                        name = name,
-                        baseUrl = baseUrl,
-                        searchPathTemplate = templateInput,
-                        extractorConfig = newConfig,
-                    )
-                    val resolvedTemplate = templateInput.ifBlank {
-                        SourceResolver.defaultSearchTemplate(draft)
-                    }
-                    val source = draft.copy(searchPathTemplate = resolvedTemplate)
-
-                    val baseChanged = existing == null ||
-                        SourceResolver.normalizedBaseUrl(existing.baseUrl) !=
-                        SourceResolver.normalizedBaseUrl(source.baseUrl)
-                    if (baseChanged) {
-                        taxonomyStorage.clearSource(source.id)
-                    }
-                    storage.addOrUpdate(source)
-                    if (baseChanged || existing?.extractorConfig?.customCategories !=
-                        source.extractorConfig.customCategories
-                    ) {
-                        taxonomyStorage.saveUserCategories(
-                            source,
-                            taxonomyStorage.parseUserCategories(
-                                source,
-                                source.extractorConfig.customCategories,
-                            ),
-                        )
-                    }
-                    refreshSources()
-                    dialog.dismiss()
-                }
+                    ),
+                )
+                if (saved) dialog.dismiss()
             }
         }
-
+        dialog.setOnDismissListener {
+            if (sourceDialog === dialog) sourceDialog = null
+        }
+        sourceDialog = dialog
         dialog.show()
+    }
+
+    /**
+     * Formulario de respaldo sin TextInputLayout ni binding XML: solo vistas
+     * básicas para que el alta/edición siga siendo posible ante fallos del
+     * layout avanzado.
+     */
+    private fun showFallbackSourceDialog(existing: Source?) {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+        val context = this
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(4))
+        }
+        val notice = TextView(context).apply {
+            text = getString(R.string.source_dialog_fallback_notice)
+            setTextColor(ContextCompat.getColor(context, R.color.yoru_text_secondary))
+            textSize = 12f
+        }
+        container.addView(
+            notice,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+
+        fun addInput(hintRes: Int, initial: String, inputType: Int): EditText {
+            val input = EditText(context).apply {
+                hint = getString(hintRes)
+                setText(initial)
+                setSingleLine(true)
+                this.inputType = inputType
+                setTextColor(ContextCompat.getColor(context, R.color.yoru_text_primary))
+                setHintTextColor(ContextCompat.getColor(context, R.color.yoru_text_secondary))
+                setBackgroundResource(R.drawable.bg_search_input)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+            }
+            container.addView(
+                input,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(10) },
+            )
+            return input
+        }
+
+        val nameInput = addInput(
+            R.string.source_name_hint,
+            existing?.name.orEmpty(),
+            InputType.TYPE_CLASS_TEXT,
+        )
+        val baseUrlInput = addInput(
+            R.string.source_base_url_hint,
+            existing?.baseUrl.orEmpty(),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+        )
+        val templateInput = addInput(
+            R.string.source_search_template_optional_hint,
+            existing?.searchPathTemplate.orEmpty(),
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+        )
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(if (existing == null) R.string.add_source else R.string.edit_source)
+            .setView(container)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.save, null)
+            .create()
+        dialog.setOnShowListener {
+            runCatching { dialog.animateIn() }
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                val name = nameInput.text?.toString()?.trim().orEmpty()
+                val baseUrl = baseUrlInput.text?.toString()?.trim().orEmpty()
+                val template = templateInput.text?.toString().orEmpty()
+                var valid = true
+                nameInput.error = null
+                baseUrlInput.error = null
+                templateInput.error = null
+                if (name.isEmpty()) {
+                    nameInput.error = getString(R.string.error_name_required)
+                    valid = false
+                }
+                if (!SourceResolver.isValidBaseUrl(baseUrl)) {
+                    baseUrlInput.error = getString(R.string.error_base_url_invalid)
+                    valid = false
+                }
+                if (!SourceResolver.isTemplateValid(template)) {
+                    templateInput.error = getString(R.string.source_template_missing_placeholder)
+                    valid = false
+                }
+                if (!valid) return@setOnClickListener
+                val saved = saveSource(
+                    existing = existing,
+                    name = name,
+                    rawBaseUrl = baseUrl,
+                    rawTemplate = template,
+                    config = existing?.extractorConfig ?: ExtractorConfig(),
+                )
+                if (saved) dialog.dismiss()
+            }
+        }
+        dialog.setOnDismissListener {
+            if (sourceDialog === dialog) sourceDialog = null
+        }
+        sourceDialog = dialog
+        dialog.show()
+    }
+
+    private fun saveSource(
+        existing: Source?,
+        name: String,
+        rawBaseUrl: String,
+        rawTemplate: String,
+        config: ExtractorConfig,
+    ): Boolean {
+        return try {
+            val baseUrl = SourceResolver.normalizedBaseUrl(rawBaseUrl)
+            val templateInput = SourceResolver.normalizeTemplate(rawTemplate)
+            val draft = existing?.let {
+                it.copy(
+                    name = name,
+                    baseUrl = baseUrl,
+                    adapterId = it.adapterId,
+                    extractorConfig = config,
+                )
+            } ?: Source(
+                id = UUID.randomUUID().toString(),
+                name = name,
+                baseUrl = baseUrl,
+                searchPathTemplate = templateInput,
+                extractorConfig = config,
+            )
+            val resolvedTemplate = templateInput.ifBlank {
+                SourceResolver.defaultSearchTemplate(draft)
+            }
+            val source = draft.copy(searchPathTemplate = resolvedTemplate)
+
+            val baseChanged = existing == null ||
+                SourceResolver.normalizedBaseUrl(existing.baseUrl) !=
+                SourceResolver.normalizedBaseUrl(source.baseUrl)
+            if (baseChanged) {
+                taxonomyStorage.clearSource(source.id)
+            }
+            storage.addOrUpdate(source)
+            if (baseChanged || existing?.extractorConfig?.customCategories !=
+                source.extractorConfig.customCategories
+            ) {
+                taxonomyStorage.saveUserCategories(
+                    source,
+                    taxonomyStorage.parseUserCategories(
+                        source,
+                        source.extractorConfig.customCategories,
+                    ),
+                )
+            }
+            refreshSources()
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "No se pudo guardar la fuente", e)
+            CrashLog.recordCaught(this, e)
+            Toast.makeText(this, R.string.source_save_error, Toast.LENGTH_LONG).show()
+            false
+        }
     }
 
     private fun validate(dialogBinding: DialogSourceBinding): Boolean {
@@ -350,12 +550,58 @@ class MainActivity : AppCompatActivity() {
             .setMessage(getString(R.string.delete_source_message, source.name))
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.delete) { _, _ ->
-                storage.delete(source.id)
-                taxonomyStorage.clearSource(source.id)
-                refreshSources()
+                try {
+                    storage.delete(source.id)
+                    taxonomyStorage.clearSource(source.id)
+                    refreshSources()
+                } catch (e: Exception) {
+                    Log.e(TAG, "No se pudo eliminar la fuente", e)
+                    CrashLog.recordCaught(this, e)
+                    Toast.makeText(this, R.string.source_save_error, Toast.LENGTH_LONG).show()
+                }
+            }
+            .create()
+        dialog.setOnDismissListener {
+            if (deleteDialog === dialog) deleteDialog = null
+        }
+        deleteDialog = dialog
+        dialog.show()
+        runCatching { dialog.animateIn() }
+    }
+
+    private fun showCrashLogDialog() {
+        val trace = CrashLog.getLast(this)
+        if (trace.isNullOrBlank()) {
+            Toast.makeText(this, R.string.crash_none, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.crash_title)
+            .setMessage(trace)
+            .setPositiveButton(R.string.crash_close, null)
+            .setNeutralButton(R.string.crash_copy) { _, _ -> copyCrashLog(trace) }
+            .setNegativeButton(R.string.crash_clear) { _, _ ->
+                CrashLog.clear(this)
+                Toast.makeText(this, R.string.crash_clear_done, Toast.LENGTH_SHORT).show()
             }
             .create()
         dialog.show()
-        dialog.animateIn()
+        runCatching { dialog.animateIn() }
+    }
+
+    private fun copyCrashLog(trace: String) {
+        runCatching {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            clipboard?.setPrimaryClip(
+                ClipData.newPlainText(getString(R.string.crash_title), trace),
+            )
+            Toast.makeText(this, R.string.crash_copied, Toast.LENGTH_SHORT).show()
+        }.onFailure { error ->
+            Log.w(TAG, "No se pudo copiar el stacktrace: ${error.message}")
+        }
+    }
+
+    private companion object {
+        const val TAG = "MainActivity"
     }
 }

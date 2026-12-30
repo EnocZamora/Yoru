@@ -15,6 +15,7 @@ data class LibraryEntry(
     val searchPathTemplate: String,
     val isFavorite: Boolean = false,
     val watchLater: Boolean = false,
+    val isCompleted: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis(),
 ) {
     fun toSource(): Source = Source(
@@ -39,12 +40,7 @@ class LibraryStorage(context: Context) {
     fun getAll(): List<LibraryEntry> {
         val raw = prefs.getString(KEY_ENTRIES, null) ?: return emptyList()
         return try {
-            val array = parseEntriesArray(raw)
-            val entries = ArrayList<LibraryEntry>(array.length())
-            for (i in 0 until array.length()) {
-                val obj = array.optJSONObject(i) ?: continue
-                obj.toEntryOrNull()?.let { entries.add(it) }
-            }
+            val entries = parseEntries(raw)
             entries.sortByDescending { it.updatedAt }
             entries
         } catch (_: Exception) {
@@ -59,12 +55,19 @@ class LibraryStorage(context: Context) {
     fun getWatchLater(): List<LibraryEntry> = getAll().filter { it.watchLater }
 
     @Synchronized
+    fun getCompleted(): List<LibraryEntry> = getAll().filter { it.isCompleted }
+
+    @Synchronized
     fun isFavorite(mediaUrl: String): Boolean =
         getAll().firstOrNull { it.mediaUrl == mediaUrl }?.isFavorite == true
 
     @Synchronized
     fun isWatchLater(mediaUrl: String): Boolean =
         getAll().firstOrNull { it.mediaUrl == mediaUrl }?.watchLater == true
+
+    @Synchronized
+    fun isCompleted(mediaUrl: String): Boolean =
+        getAll().firstOrNull { it.mediaUrl == mediaUrl }?.isCompleted == true
 
     @Synchronized
     fun setFavorite(
@@ -86,6 +89,27 @@ class LibraryStorage(context: Context) {
         watchLater: Boolean,
     ) {
         updateEntry(mediaUrl, title, coverUrl, source) { it.copy(watchLater = watchLater) }
+    }
+
+    /**
+     * Marca/desmarca el anime como completado o finalizado a nivel de serie.
+     * Al completarlo deja de estar pendiente en "Ver después" para no duplicar
+     * estados, pero conserva Favoritos y el historial de episodios (Vistos).
+     */
+    @Synchronized
+    fun setCompleted(
+        mediaUrl: String,
+        title: String,
+        coverUrl: String?,
+        source: Source,
+        completed: Boolean,
+    ) {
+        updateEntry(mediaUrl, title, coverUrl, source) { entry ->
+            entry.copy(
+                isCompleted = completed,
+                watchLater = if (completed) false else entry.watchLater,
+            )
+        }
     }
 
     @Synchronized
@@ -130,7 +154,7 @@ class LibraryStorage(context: Context) {
             updatedAt = System.currentTimeMillis(),
         )
 
-        if (!updated.isFavorite && !updated.watchLater) {
+        if (!updated.isFavorite && !updated.watchLater && !updated.isCompleted) {
             if (index >= 0) entries.removeAt(index)
         } else if (index >= 0) {
             entries[index] = updated
@@ -140,15 +164,29 @@ class LibraryStorage(context: Context) {
         save(entries)
     }
 
-    private fun parseEntriesArray(raw: String): JSONArray {
+    private fun parseEntries(raw: String): List<LibraryEntry> {
         val trimmed = raw.trim()
-        return if (trimmed.startsWith("[")) {
-            // Formato legado v0: array plano de entradas.
-            JSONArray(trimmed)
-        } else {
-            val root = JSONObject(trimmed)
-            root.optJSONArray(KEY_ITEMS) ?: JSONArray()
+        if (trimmed.startsWith("[")) {
+            // Formato legado v0: array plano de entradas; se migra al leer
+            // (isCompleted=false por defecto) y se reescribe versionado al guardar.
+            return parseEntriesArray(JSONArray(trimmed))
         }
+        val root = JSONObject(trimmed)
+        val version = root.optInt(KEY_VERSION, SCHEMA_VERSION)
+        if (version > SCHEMA_VERSION) {
+            // Versión futura: no destruir datos; arrancar vacío en esta versión.
+            return emptyList()
+        }
+        return parseEntriesArray(root.optJSONArray(KEY_ITEMS) ?: JSONArray())
+    }
+
+    private fun parseEntriesArray(array: JSONArray): List<LibraryEntry> {
+        val entries = ArrayList<LibraryEntry>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            obj.toEntryOrNull()?.let { entries.add(it) }
+        }
+        return entries
     }
 
     private fun save(entries: List<LibraryEntry>) {
@@ -171,6 +209,7 @@ class LibraryStorage(context: Context) {
         put(KEY_SEARCH_TEMPLATE, searchPathTemplate)
         put(KEY_FAVORITE, isFavorite)
         put(KEY_WATCH_LATER, watchLater)
+        put(KEY_COMPLETED, isCompleted)
         put(KEY_UPDATED_AT, updatedAt)
     }
 
@@ -193,6 +232,7 @@ class LibraryStorage(context: Context) {
             searchPathTemplate = template,
             isFavorite = optBoolean(KEY_FAVORITE, false),
             watchLater = optBoolean(KEY_WATCH_LATER, false),
+            isCompleted = optBoolean(KEY_COMPLETED, false),
             updatedAt = optLong(KEY_UPDATED_AT, 0L),
         )
     }
@@ -202,7 +242,7 @@ class LibraryStorage(context: Context) {
         const val KEY_ENTRIES = "entries"
         const val KEY_VERSION = "version"
         const val KEY_ITEMS = "entries"
-        const val SCHEMA_VERSION = 2
+        const val SCHEMA_VERSION = 3
 
         const val KEY_MEDIA_URL = "mediaUrl"
         const val KEY_TITLE = "title"
@@ -213,6 +253,7 @@ class LibraryStorage(context: Context) {
         const val KEY_SEARCH_TEMPLATE = "searchPathTemplate"
         const val KEY_FAVORITE = "isFavorite"
         const val KEY_WATCH_LATER = "watchLater"
+        const val KEY_COMPLETED = "isCompleted"
         const val KEY_UPDATED_AT = "updatedAt"
     }
 }

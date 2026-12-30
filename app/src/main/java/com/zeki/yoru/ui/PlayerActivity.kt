@@ -51,11 +51,13 @@ class PlayerActivity : AppCompatActivity() {
 
     private val playerListener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
+            if (isFinishing || isDestroyed || !::binding.isInitialized) return
             binding.playerError.text = getString(R.string.player_error, error.errorCodeName)
             binding.playerError.isVisible = true
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (isFinishing || isDestroyed || !::binding.isInitialized) return
             if (playbackState == Player.STATE_READY) {
                 binding.playerError.isVisible = false
             }
@@ -135,8 +137,8 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
         releasePlayer()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -249,6 +251,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun releasePlayer() {
+        if (player == null) return
         savePlayerState()
         persistProgress()
         player?.let { exoPlayer ->

@@ -9,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ProgressBar
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -46,11 +47,13 @@ class MediaDetailActivity : AppCompatActivity() {
     private lateinit var libraryStorage: LibraryStorage
     private lateinit var historyStorage: HistoryStorage
     private var serversJob: Job? = null
+    private var loadingDialog: AlertDialog? = null
     private var mediaUrl: String = ""
     private var currentTitle: String = ""
     private var currentCoverUrl: String? = null
     private var isFavorite: Boolean = false
     private var isWatchLater: Boolean = false
+    private var isCompleted: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,8 +86,10 @@ class MediaDetailActivity : AppCompatActivity() {
         }
         isFavorite = storedEntry?.isFavorite == true
         isWatchLater = storedEntry?.watchLater == true
+        isCompleted = storedEntry?.isCompleted == true
         binding.favoriteButton.setOnClickListener { toggleFavorite() }
         binding.watchLaterButton.setOnClickListener { toggleWatchLater() }
+        binding.completedButton.setOnClickListener { toggleCompleted() }
         updateLibraryButtons()
 
         episodeAdapter = EpisodeAdapter { episode -> onEpisodeClick(episode) }
@@ -95,9 +100,11 @@ class MediaDetailActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        serversJob?.cancel()
+        loadingDialog?.let { dialog -> runCatching { if (dialog.isShowing) dialog.dismiss() } }
+        loadingDialog = null
         if (::binding.isInitialized) {
             CoverLoader.cancel(binding.mediaCover)
-            serversJob?.cancel()
         }
         super.onDestroy()
     }
@@ -110,17 +117,19 @@ class MediaDetailActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val info = extractor.getMediaInfo(url)
+                if (isFinishing || isDestroyed) return@launch
                 bindMediaInfo(info)
                 binding.detailScrollView.fadeIn()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (isFinishing || isDestroyed) return@launch
                 binding.detailScrollView.fadeOut()
                 binding.detailError.text = getString(R.string.error_media, errorMessage(e))
                 binding.detailError.fadeIn()
                 binding.detailWebFallback.visibility = android.view.View.VISIBLE
             } finally {
-                if (isActive) {
+                if (isActive && !isFinishing && !isDestroyed) {
                     binding.detailProgress.fadeToggle(false, keepSpace = true)
                 }
             }
@@ -143,6 +152,9 @@ class MediaDetailActivity : AppCompatActivity() {
         }
         if (isWatchLater) {
             libraryStorage.setWatchLater(mediaUrl, currentTitle, currentCoverUrl, source, true)
+        }
+        if (isCompleted) {
+            libraryStorage.setCompleted(mediaUrl, currentTitle, currentCoverUrl, source, true)
         }
 
         CoverLoader.load(
@@ -175,32 +187,51 @@ class MediaDetailActivity : AppCompatActivity() {
         updateLibraryButtons()
     }
 
+    private fun toggleCompleted() {
+        isCompleted = !isCompleted
+        libraryStorage.setCompleted(mediaUrl, currentTitle, currentCoverUrl, source, isCompleted)
+        if (isCompleted) {
+            // Completado es estado de serie: deja de estar pendiente y no
+            // duplica progreso pendiente en Historial de visualización.
+            isWatchLater = false
+            historyStorage.removeViewingForMedia(mediaUrl)
+        }
+        updateLibraryButtons()
+    }
+
     private fun updateLibraryButtons() {
         binding.favoriteButton.isSelected = isFavorite
         binding.watchLaterButton.isSelected = isWatchLater
+        binding.completedButton.isSelected = isCompleted
     }
 
     private fun onEpisodeClick(episode: Episode) {
+        if (isFinishing || isDestroyed) return
         serversJob?.cancel()
+        loadingDialog?.let { dialog -> dismissLoading(dialog) }
+        loadingDialog = null
 
         val loading = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.searching_servers)
             .setView(createLoadingView())
             .setCancelable(false)
             .create()
+        loadingDialog = loading
         loading.show()
 
         serversJob = lifecycleScope.launch {
             try {
                 val rawServers = extractor.getVideoServers(episode.url)
+                if (isFinishing || isDestroyed) return@launch
                 val servers = sanitizeServers(rawServers)
-                loading.dismiss()
+                dismissLoading(loading)
                 showServersDialog(episode, servers)
             } catch (e: CancellationException) {
-                loading.dismiss()
+                dismissLoading(loading)
                 throw e
             } catch (e: Exception) {
-                loading.dismiss()
+                dismissLoading(loading)
+                if (isFinishing || isDestroyed) return@launch
                 val dialog = MaterialAlertDialogBuilder(this@MediaDetailActivity)
                     .setTitle(R.string.error_servers_title)
                     .setMessage(getString(R.string.error_servers, errorMessage(e)))
@@ -210,6 +241,11 @@ class MediaDetailActivity : AppCompatActivity() {
                 dialog.animateIn()
             }
         }
+    }
+
+    private fun dismissLoading(dialog: AlertDialog) {
+        runCatching { if (dialog.isShowing) dialog.dismiss() }
+        if (loadingDialog === dialog) loadingDialog = null
     }
 
     private fun sanitizeServers(rawServers: List<VideoServer>): List<VideoServer> {
@@ -271,6 +307,7 @@ class MediaDetailActivity : AppCompatActivity() {
     }
 
     private fun showServersDialog(episode: Episode, servers: List<VideoServer>) {
+        if (isFinishing || isDestroyed) return
         if (servers.isEmpty()) {
             val dialog = MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.no_servers_title)
@@ -294,6 +331,7 @@ class MediaDetailActivity : AppCompatActivity() {
     }
 
     private fun onServerSelected(episode: Episode, server: VideoServer) {
+        if (isFinishing || isDestroyed) return
         lifecycleScope.launch {
             val video = try {
                 extractor.resolveVideo(server)
@@ -302,6 +340,7 @@ class MediaDetailActivity : AppCompatActivity() {
             } catch (_: Exception) {
                 null
             }
+            if (isFinishing || isDestroyed) return@launch
 
             if (video == null) {
                 val host = hostOf(server.embedUrl) ?: "(desconocido)"
