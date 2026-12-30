@@ -40,9 +40,7 @@ class LibraryStorage(context: Context) {
     fun getAll(): List<LibraryEntry> {
         val raw = prefs.getString(KEY_ENTRIES, null) ?: return emptyList()
         return try {
-            val entries = parseEntries(raw)
-            entries.sortByDescending { it.updatedAt }
-            entries
+            parseEntries(raw).sortedByDescending { it.updatedAt }
         } catch (_: Exception) {
             emptyList()
         }
