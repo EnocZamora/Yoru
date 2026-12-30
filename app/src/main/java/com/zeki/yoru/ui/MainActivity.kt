@@ -236,7 +236,10 @@ class MainActivity : AppCompatActivity() {
             dialogBinding.presetCustom to null,
             dialogBinding.presetSearchQuery to "/buscar?q={query}",
             dialogBinding.presetSearchS to "/?s={query}",
+            dialogBinding.presetSearchQ to "/search?q={query}",
             dialogBinding.presetSearchPath to "/buscar/{query}/",
+            dialogBinding.presetCatalogoSearch to "/catalogo?search={query}",
+            dialogBinding.presetBrowseQ to "/browse/?q={query}",
             dialogBinding.presetSlug to "/media/{slug}",
         )
 

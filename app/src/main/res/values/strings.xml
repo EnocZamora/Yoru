@@ -17,7 +17,10 @@
     <string name="source_preset_custom">Personalizada</string>
     <string name="source_preset_search_query">/buscar?q={query}</string>
     <string name="source_preset_search_s">/?s={query}</string>
+    <string name="source_preset_search_q">/search?q={query}</string>
     <string name="source_preset_search_path">/buscar/{query}/</string>
+    <string name="source_preset_catalogo_search">/catalogo?search={query}</string>
+    <string name="source_preset_browse_q">/browse/?q={query}</string>
     <string name="source_preset_media_slug">/media/{slug}</string>
     <string name="source_template_missing_placeholder">La plantilla debe incluir {query}, {slug} o %s.</string>
     <string name="source_resolved_url_warning">Advertencia: %1$s</string>

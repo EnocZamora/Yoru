@@ -106,10 +106,28 @@
                     android:text="@string/source_preset_search_s" />
 
                 <TextView
+                    android:id="@+id/presetSearchQ"
+                    style="@style/YoruChip"
+                    android:layout_marginEnd="6dp"
+                    android:text="@string/source_preset_search_q" />
+
+                <TextView
                     android:id="@+id/presetSearchPath"
                     style="@style/YoruChip"
                     android:layout_marginEnd="6dp"
                     android:text="@string/source_preset_search_path" />
+
+                <TextView
+                    android:id="@+id/presetCatalogoSearch"
+                    style="@style/YoruChip"
+                    android:layout_marginEnd="6dp"
+                    android:text="@string/source_preset_catalogo_search" />
+
+                <TextView
+                    android:id="@+id/presetBrowseQ"
+                    style="@style/YoruChip"
+                    android:layout_marginEnd="6dp"
+                    android:text="@string/source_preset_browse_q" />
 
                 <TextView
                     android:id="@+id/presetSlug"
