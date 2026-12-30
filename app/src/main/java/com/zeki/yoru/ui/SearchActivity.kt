@@ -25,11 +25,13 @@ import com.zeki.yoru.core.SearchHistoryStorage
 import com.zeki.yoru.core.SearchResult
 import com.zeki.yoru.core.Source
 import com.zeki.yoru.core.SourceExtractor
+import com.zeki.yoru.core.SourceResolver
+import com.zeki.yoru.core.SourceStorage
+import com.zeki.yoru.core.TaxonomyStorage
 import com.zeki.yoru.databinding.ActivitySearchBinding
 import com.zeki.yoru.databinding.ItemCatalogSectionBinding
 import com.zeki.yoru.databinding.ItemSearchResultBinding
 import com.zeki.yoru.databinding.ItemSuggestionBinding
-import com.zeki.yoru.extractors.JkAnimeExtractor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +50,7 @@ class SearchActivity : AppCompatActivity() {
     private lateinit var suggestionsAdapter: SuggestionAdapter
     private lateinit var library: LibraryStorage
     private lateinit var searchHistory: SearchHistoryStorage
+    private lateinit var taxonomyStorage: TaxonomyStorage
     private var searchJob: Job? = null
     private var suggestionsJob: Job? = null
     private var catalogJob: Job? = null
@@ -64,14 +67,16 @@ class SearchActivity : AppCompatActivity() {
             finish()
             return
         }
-        source = selectedSource
+        val storedSource = SourceStorage(this).getSources().firstOrNull { it.id == selectedSource.id }
+        source = storedSource ?: selectedSource
 
         binding = ActivitySearchBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        extractor = JkAnimeExtractor(source)
+        extractor = SourceResolver.createExtractor(source)
         library = LibraryStorage(this)
         searchHistory = SearchHistoryStorage(this)
+        taxonomyStorage = TaxonomyStorage(this)
 
         adapter = SearchResultAdapter(
             referer = source.baseUrl,
@@ -131,30 +136,114 @@ class SearchActivity : AppCompatActivity() {
         beginLoad()
         categoriesJob = lifecycleScope.launch {
             try {
-                val categories = withContext(Dispatchers.IO) {
-                    extractor.getCatalogCategories()
+                val freshTaxonomy = withContext(Dispatchers.IO) {
+                    taxonomyStorage.getFresh(source)
                 }
-                if (!isActive) return@launch
-                if (categories.isEmpty()) {
-                    showCatalogUnavailable()
+                val configuredUser = withContext(Dispatchers.IO) {
+                    val parsed = taxonomyStorage.parseUserCategories(
+                        source,
+                        source.extractorConfig.customCategories,
+                    )
+                    if (parsed.isNotEmpty()) {
+                        taxonomyStorage.saveUserCategories(source, parsed)
+                    }
+                    parsed
+                }
+                val freshDetected = freshTaxonomy?.detected.orEmpty()
+                if (freshDetected.isNotEmpty()) {
+                    val user = configuredUser.ifEmpty {
+                        freshTaxonomy?.userDefined.orEmpty()
+                    }
+                    applyTaxonomyCategories(mergeCategories(freshDetected, user))
                     return@launch
                 }
-                renderCatalogSections(categories)
-                if (searchJob?.isActive == true) return@launch
-                selectedCategory = null
-                updateChipSelection()
-                binding.resultsHeader.fadeOut()
-                adapter.submitList(emptyList())
-                binding.errorText.fadeOut()
-                binding.emptyText.text = getString(R.string.catalog_prompt)
-                binding.emptyText.fadeIn()
+
+                val detected = try {
+                    withContext(Dispatchers.IO) { extractor.getCatalogCategories() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                if (!isActive) return@launch
+                val validDetected = detected.filter { category ->
+                    category.id.isNotBlank() && category.name.isNotBlank() &&
+                        SourceResolver.resolveAgainst(source.baseUrl, category.url) != null
+                }
+                if (validDetected.isNotEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        taxonomyStorage.saveDetected(source, validDetected)
+                    }
+                    val user = configuredUser.ifEmpty {
+                        freshTaxonomy?.userDefined.orEmpty()
+                    }
+                    applyTaxonomyCategories(mergeCategories(validDetected, user))
+                } else {
+                    val stale = withContext(Dispatchers.IO) { taxonomyStorage.getAny(source) }
+                    val staleDetected = stale?.detected.orEmpty()
+                    if (staleDetected.isNotEmpty()) {
+                        val user = configuredUser.ifEmpty { stale?.userDefined.orEmpty() }
+                        applyTaxonomyCategories(mergeCategories(staleDetected, user))
+                    } else {
+                        val user = configuredUser.ifEmpty { stale?.userDefined.orEmpty() }
+                        val todo = CatalogCategory(
+                            id = CATALOG_ALL_ID,
+                            name = getString(R.string.catalog_all),
+                            url = extractor.defaultCatalogUrl(),
+                            isGenre = false,
+                            section = "all",
+                        )
+                        applyTaxonomyCategories(mergeCategories(listOf(todo), user))
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                showCatalogUnavailable()
+                val todo = CatalogCategory(
+                    id = CATALOG_ALL_ID,
+                    name = getString(R.string.catalog_all),
+                    url = extractor.defaultCatalogUrl(),
+                    isGenre = false,
+                    section = "all",
+                )
+                applyTaxonomyCategories(listOf(todo))
             } finally {
                 endLoad()
             }
+        }
+    }
+
+    private fun mergeCategories(
+        detected: List<CatalogCategory>,
+        user: List<CatalogCategory>,
+    ): List<CatalogCategory> {
+        val merged = LinkedHashMap<String, CatalogCategory>()
+        detected.forEach { merged[it.id] = it }
+        user.forEach { merged[it.id] = it }
+        return merged.values.toList()
+    }
+
+    private fun applyTaxonomyCategories(categories: List<CatalogCategory>) {
+        if (categories.isEmpty()) {
+            showCatalogUnavailable()
+            return
+        }
+        renderCatalogSections(categories)
+        if (searchJob?.isActive == true) return
+        val singleTodo = categories.size == 1 && categories.first().id == CATALOG_ALL_ID
+        if (singleTodo) {
+            selectedCategory = categories.first()
+            updateChipSelection()
+            binding.errorText.fadeOut()
+            loadCatalog(categories.first())
+        } else {
+            selectedCategory = null
+            updateChipSelection()
+            binding.resultsHeader.fadeOut()
+            adapter.submitList(emptyList())
+            binding.errorText.fadeOut()
+            binding.emptyText.text = getString(R.string.catalog_prompt)
+            binding.emptyText.fadeIn()
         }
     }
 
@@ -162,7 +251,7 @@ class SearchActivity : AppCompatActivity() {
         binding.catalogSections.removeAllViews()
         categoryChips.clear()
 
-        val order = listOf("all", "genero", "tipo", "categoria")
+        val order = listOf("all", "genero", "tipo", "categoria", "custom")
         val grouped = LinkedHashMap<String, MutableList<CatalogCategory>>()
         for (category in categories) {
             val key = category.section.ifBlank { "other" }
@@ -202,6 +291,7 @@ class SearchActivity : AppCompatActivity() {
         "genero" -> getString(R.string.catalog_section_genres)
         "tipo" -> getString(R.string.catalog_section_type)
         "categoria" -> getString(R.string.catalog_section_category)
+        "custom" -> getString(R.string.catalog_section_custom)
         else -> getString(R.string.catalog_section_other)
     }
 
@@ -440,6 +530,7 @@ class SearchActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val CATALOG_ALL_ID = "all"
         private const val MAX_ERROR_LENGTH = 220
         private const val SUGGESTION_DEBOUNCE_MS = 300L
         private const val MAX_SUGGESTIONS = 8

@@ -19,6 +19,14 @@ enum class DataSaverMode(val storageValue: String) {
     }
 }
 
+data class NetworkStatus(
+    val connected: Boolean,
+    val cellular: Boolean,
+    val metered: Boolean,
+    val systemDataSaver: Boolean,
+    val vpn: Boolean,
+)
+
 object AppSettings {
 
     private const val PREFS_NAME = "yoru_settings"
@@ -41,27 +49,57 @@ object AppSettings {
         prefs(context).edit().putString(KEY_USER_LABEL, label).apply()
     }
 
+    /**
+     * Estado real de red: transporte activo, medido (cellular/hotspot con
+     * límite), VPN y restricción de datos en segundo plano del sistema.
+     */
+    fun getNetworkStatus(context: Context): NetworkStatus {
+        return try {
+            val connectivityManager = context.applicationContext
+                .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            if (connectivityManager == null) {
+                NetworkStatus(false, false, false, false, false)
+            } else {
+                val network = connectivityManager.activeNetwork
+                val capabilities = network?.let {
+                    connectivityManager.getNetworkCapabilities(it)
+                }
+                val connected = capabilities != null &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                val cellular = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+                val vpn = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                val metered = connected && (
+                    !capabilities!!.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
+                        connectivityManager.isActiveNetworkMetered
+                    )
+                val systemSaver = connectivityManager.restrictBackgroundStatus ==
+                    ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+                NetworkStatus(
+                    connected = connected,
+                    cellular = cellular,
+                    metered = metered,
+                    systemDataSaver = systemSaver,
+                    vpn = vpn,
+                )
+            }
+        } catch (_: Exception) {
+            NetworkStatus(false, false, false, false, false)
+        }
+    }
+
     fun isDataSaverActive(
         context: Context,
         mode: DataSaverMode = getDataSaverMode(context),
     ): Boolean = when (mode) {
         DataSaverMode.OFF -> false
         DataSaverMode.ALWAYS -> true
-        DataSaverMode.CELLULAR -> isOnCellular(context)
-    }
-
-    fun isOnCellular(context: Context): Boolean {
-        return try {
-            val connectivityManager = context.applicationContext
-                .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-                ?: return false
-            val network = connectivityManager.activeNetwork ?: return false
-            val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
-        } catch (_: Exception) {
-            false
+        DataSaverMode.CELLULAR -> {
+            val status = getNetworkStatus(context)
+            status.cellular || (status.connected && status.metered) || status.systemDataSaver
         }
     }
+
+    fun isOnCellular(context: Context): Boolean = getNetworkStatus(context).cellular
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

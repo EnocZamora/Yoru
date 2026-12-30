@@ -23,6 +23,8 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.zeki.yoru.R
 import com.zeki.yoru.core.AppSettings
+import com.zeki.yoru.core.HistoryMetadata
+import com.zeki.yoru.core.HistoryStorage
 import com.zeki.yoru.core.HttpClient
 import com.zeki.yoru.core.VideoSource
 import com.zeki.yoru.databinding.ActivityPlayerBinding
@@ -31,6 +33,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityPlayerBinding
     private var player: ExoPlayer? = null
+    private lateinit var historyStorage: HistoryStorage
 
     private var videoUrl: String = ""
     private var isHls: Boolean = false
@@ -40,6 +43,11 @@ class PlayerActivity : AppCompatActivity() {
     private var playbackPosition: Long = 0L
     private var playWhenReady: Boolean = true
     private var currentMediaItemIndex: Int = 0
+
+    private var historyMetadata: HistoryMetadata? = null
+    private var lastSavedPosition: Long = -1L
+    private var lastSavedDuration: Long = -1L
+    private var completionRecorded: Boolean = false
 
     private val playerListener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
@@ -51,6 +59,9 @@ class PlayerActivity : AppCompatActivity() {
             if (playbackState == Player.STATE_READY) {
                 binding.playerError.isVisible = false
             }
+            if (playbackState == Player.STATE_ENDED) {
+                recordCompletion()
+            }
         }
     }
 
@@ -58,6 +69,7 @@ class PlayerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        historyStorage = HistoryStorage(this)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setUpImmersiveMode()
@@ -67,10 +79,31 @@ class PlayerActivity : AppCompatActivity() {
         referer = intent.getStringExtra(EXTRA_REFERER)
         userAgent = intent.getStringExtra(EXTRA_USER_AGENT)
 
-        savedInstanceState?.let { state ->
-            playbackPosition = state.getLong(STATE_POSITION, 0L)
-            playWhenReady = state.getBoolean(STATE_PLAY_WHEN_READY, true)
-            currentMediaItemIndex = state.getInt(STATE_MEDIA_ITEM_INDEX, 0)
+        val mediaUrl = intent.getStringExtra(EXTRA_MEDIA_URL).orEmpty()
+        val mediaTitle = intent.getStringExtra(EXTRA_MEDIA_TITLE).orEmpty()
+        val episodeUrl = intent.getStringExtra(EXTRA_EPISODE_URL).orEmpty()
+        val episodeTitle = intent.getStringExtra(EXTRA_EPISODE_TITLE).orEmpty()
+        if (mediaUrl.isNotBlank() && episodeUrl.isNotBlank()) {
+            historyMetadata = HistoryMetadata(
+                mediaUrl = mediaUrl,
+                mediaTitle = mediaTitle.trim(),
+                coverUrl = intent.getStringExtra(EXTRA_COVER_URL)?.takeIf { it.isNotBlank() },
+                sourceId = intent.getStringExtra(EXTRA_SOURCE_ID).orEmpty(),
+                sourceName = intent.getStringExtra(EXTRA_SOURCE_NAME).orEmpty(),
+                baseUrl = intent.getStringExtra(EXTRA_BASE_URL).orEmpty(),
+                searchPathTemplate = intent.getStringExtra(EXTRA_SEARCH_TEMPLATE).orEmpty(),
+                episodeUrl = episodeUrl,
+                episodeTitle = episodeTitle.trim(),
+            )
+        }
+
+        val startPositionMs = intent.getLongExtra(EXTRA_START_POSITION_MS, 0L)
+        if (savedInstanceState != null) {
+            playbackPosition = savedInstanceState.getLong(STATE_POSITION, 0L)
+            playWhenReady = savedInstanceState.getBoolean(STATE_PLAY_WHEN_READY, true)
+            currentMediaItemIndex = savedInstanceState.getInt(STATE_MEDIA_ITEM_INDEX, 0)
+        } else {
+            playbackPosition = startPositionMs.coerceAtLeast(0L)
         }
 
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().trim()
@@ -88,6 +121,12 @@ class PlayerActivity : AppCompatActivity() {
         if (videoUrl.isNotEmpty() && player == null) {
             initializePlayer()
         }
+    }
+
+    override fun onPause() {
+        // Sin timers: el progreso se guarda únicamente al salir del video.
+        persistProgress()
+        super.onPause()
     }
 
     override fun onStop() {
@@ -185,8 +224,33 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun persistProgress() {
+        val metadata = historyMetadata ?: return
+        if (completionRecorded) return
+        val exoPlayer = player
+        val position = exoPlayer?.currentPosition ?: playbackPosition
+        val duration = exoPlayer?.duration?.takeIf { it > 0L } ?: 0L
+        if (position == lastSavedPosition && duration == lastSavedDuration) return
+        lastSavedPosition = position
+        lastSavedDuration = duration
+        historyStorage.recordPlayback(metadata, position, duration)
+    }
+
+    private fun recordCompletion() {
+        val metadata = historyMetadata ?: return
+        if (completionRecorded) return
+        completionRecorded = true
+        val exoPlayer = player
+        val position = exoPlayer?.currentPosition ?: playbackPosition
+        val duration = exoPlayer?.duration?.takeIf { it > 0L } ?: 0L
+        historyStorage.markCompleted(metadata)
+        lastSavedPosition = position
+        lastSavedDuration = duration
+    }
+
     private fun releasePlayer() {
         savePlayerState()
+        persistProgress()
         player?.let { exoPlayer ->
             exoPlayer.removeListener(playerListener)
             exoPlayer.release()
@@ -208,6 +272,16 @@ class PlayerActivity : AppCompatActivity() {
         private const val EXTRA_IS_HLS = "isHls"
         private const val EXTRA_REFERER = "referer"
         private const val EXTRA_USER_AGENT = "userAgent"
+        private const val EXTRA_MEDIA_URL = "mediaUrl"
+        private const val EXTRA_MEDIA_TITLE = "mediaTitle"
+        private const val EXTRA_EPISODE_URL = "episodeUrl"
+        private const val EXTRA_EPISODE_TITLE = "episodeTitle"
+        private const val EXTRA_COVER_URL = "coverUrl"
+        private const val EXTRA_SOURCE_ID = "sourceId"
+        private const val EXTRA_SOURCE_NAME = "sourceName"
+        private const val EXTRA_BASE_URL = "baseUrl"
+        private const val EXTRA_SEARCH_TEMPLATE = "searchPathTemplate"
+        private const val EXTRA_START_POSITION_MS = "startPositionMs"
 
         private const val STATE_POSITION = "state_position"
         private const val STATE_PLAY_WHEN_READY = "state_play_when_ready"
@@ -219,10 +293,30 @@ class PlayerActivity : AppCompatActivity() {
             context: Context,
             title: String,
             videoSource: VideoSource,
+            mediaUrl: String = "",
+            mediaTitle: String = title,
+            episodeUrl: String = "",
+            episodeTitle: String = title,
+            coverUrl: String? = null,
+            sourceId: String = "",
+            sourceName: String = "",
+            baseUrl: String = "",
+            searchPathTemplate: String = "",
+            startPositionMs: Long = 0L,
         ): Intent = Intent(context, PlayerActivity::class.java).apply {
             putExtra(EXTRA_TITLE, title)
             putExtra(EXTRA_VIDEO_URL, videoSource.url)
             putExtra(EXTRA_IS_HLS, videoSource.isHls)
+            putExtra(EXTRA_MEDIA_URL, mediaUrl)
+            putExtra(EXTRA_MEDIA_TITLE, mediaTitle)
+            putExtra(EXTRA_EPISODE_URL, episodeUrl)
+            putExtra(EXTRA_EPISODE_TITLE, episodeTitle)
+            if (!coverUrl.isNullOrBlank()) putExtra(EXTRA_COVER_URL, coverUrl)
+            putExtra(EXTRA_SOURCE_ID, sourceId)
+            putExtra(EXTRA_SOURCE_NAME, sourceName)
+            putExtra(EXTRA_BASE_URL, baseUrl)
+            putExtra(EXTRA_SEARCH_TEMPLATE, searchPathTemplate)
+            putExtra(EXTRA_START_POSITION_MS, startPositionMs)
 
             val referer = videoSource.headers.entries
                 .firstOrNull { it.key.equals("Referer", ignoreCase = true) }

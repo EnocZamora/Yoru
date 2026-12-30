@@ -20,13 +20,17 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.zeki.yoru.R
 import com.zeki.yoru.core.CoverLoader
 import com.zeki.yoru.core.Episode
+import com.zeki.yoru.core.HistoryStorage
 import com.zeki.yoru.core.LibraryStorage
 import com.zeki.yoru.core.MediaInfo
+import com.zeki.yoru.core.ServerResolver
 import com.zeki.yoru.core.Source
+import com.zeki.yoru.core.SourceExtractor
+import com.zeki.yoru.core.SourceResolver
+import com.zeki.yoru.core.SourceStorage
 import com.zeki.yoru.core.VideoServer
 import com.zeki.yoru.databinding.ActivityMediaDetailBinding
 import com.zeki.yoru.databinding.ItemEpisodeBinding
-import com.zeki.yoru.extractors.JkAnimeExtractor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -37,9 +41,10 @@ class MediaDetailActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMediaDetailBinding
     private lateinit var source: Source
-    private lateinit var extractor: JkAnimeExtractor
+    private lateinit var extractor: SourceExtractor
     private lateinit var episodeAdapter: EpisodeAdapter
     private lateinit var libraryStorage: LibraryStorage
+    private lateinit var historyStorage: HistoryStorage
     private var serversJob: Job? = null
     private var mediaUrl: String = ""
     private var currentTitle: String = ""
@@ -61,9 +66,11 @@ class MediaDetailActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         libraryStorage = LibraryStorage(this)
-        extractor = JkAnimeExtractor(source)
+        historyStorage = HistoryStorage(this)
+        extractor = SourceResolver.createExtractor(source)
 
         binding.backButton.setOnClickListener { finish() }
+        binding.detailWebFallback.setOnClickListener { openWebPlayer(null) }
         val initialTitle = cleanSeoTitle(args.title).ifBlank { source.name }
         currentTitle = initialTitle
         currentCoverUrl = args.coverUrl
@@ -111,6 +118,7 @@ class MediaDetailActivity : AppCompatActivity() {
                 binding.detailScrollView.fadeOut()
                 binding.detailError.text = getString(R.string.error_media, errorMessage(e))
                 binding.detailError.fadeIn()
+                binding.detailWebFallback.visibility = android.view.View.VISIBLE
             } finally {
                 if (isActive) {
                     binding.detailProgress.fadeToggle(false, keepSpace = true)
@@ -148,8 +156,10 @@ class MediaDetailActivity : AppCompatActivity() {
         episodeAdapter.submitList(info.episodes)
         if (info.episodes.isEmpty()) {
             binding.episodesEmpty.fadeIn()
+            binding.detailWebFallback.visibility = android.view.View.VISIBLE
         } else {
             binding.episodesEmpty.fadeOut()
+            binding.detailWebFallback.visibility = android.view.View.GONE
         }
     }
 
@@ -223,7 +233,12 @@ class MediaDetailActivity : AppCompatActivity() {
                 continue
             }
             val host = hostOf(url) ?: "Servidor"
-            val name = server.name.trim().ifBlank { host }
+            val resolvedName = server.name.trim().ifBlank { ServerResolver.resolveName(url) }
+            val name = if (resolvedName == host && ServerResolver.resolveName(url) == ServerResolver.GENERIC_NAME) {
+                ServerResolver.GENERIC_NAME
+            } else {
+                resolvedName
+            }
             val sanitized = server.copy(name = name, embedUrl = url)
             cleaned[url] = sanitized
             Log.d(TAG, "Servidor limpio: name=$name url=$url host=$host headers=${sanitized.headers}")
@@ -260,7 +275,8 @@ class MediaDetailActivity : AppCompatActivity() {
             val dialog = MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.no_servers_title)
                 .setMessage(R.string.no_servers_message)
-                .setPositiveButton(R.string.close, null)
+                .setPositiveButton(R.string.open_web_player) { _, _ -> openWebPlayer(episode) }
+                .setNegativeButton(R.string.close, null)
                 .create()
             dialog.show()
             dialog.animateIn()
@@ -304,6 +320,15 @@ class MediaDetailActivity : AppCompatActivity() {
                                 url = server.embedUrl,
                                 headers = server.headers,
                                 title = server.name,
+                                mediaUrl = mediaUrl,
+                                mediaTitle = currentTitle,
+                                coverUrl = currentCoverUrl,
+                                episodeUrl = episode.url,
+                                episodeTitle = cleanSeoTitle(episode.title).ifBlank { episode.title },
+                                sourceId = source.id,
+                                sourceName = source.name,
+                                baseUrl = source.baseUrl,
+                                searchPathTemplate = source.searchPathTemplate,
                             ),
                         )
                     }
@@ -326,10 +351,43 @@ class MediaDetailActivity : AppCompatActivity() {
                         context = this@MediaDetailActivity,
                         title = title,
                         videoSource = video,
+                        mediaUrl = mediaUrl,
+                        mediaTitle = currentTitle,
+                        episodeUrl = episode.url,
+                        episodeTitle = title,
+                        coverUrl = currentCoverUrl,
+                        sourceId = source.id,
+                        sourceName = source.name,
+                        baseUrl = source.baseUrl,
+                        searchPathTemplate = source.searchPathTemplate,
+                        startPositionMs = historyStorage.getResumePositionMs(mediaUrl, episode.url),
                     ),
                 )
             }
         }
+    }
+
+    private fun openWebPlayer(episode: Episode?) {
+        val targetUrl = episode?.url ?: mediaUrl
+        val episodeTitle = episode?.let { cleanSeoTitle(it.title).ifBlank { it.title } }
+            ?: currentTitle
+        startActivity(
+            WebViewActivity.newIntent(
+                context = this,
+                url = targetUrl,
+                headers = mapOf("Referer" to source.baseUrl),
+                title = episodeTitle,
+                mediaUrl = mediaUrl,
+                mediaTitle = currentTitle,
+                coverUrl = currentCoverUrl,
+                episodeUrl = targetUrl,
+                episodeTitle = episodeTitle,
+                sourceId = source.id,
+                sourceName = source.name,
+                baseUrl = source.baseUrl,
+                searchPathTemplate = source.searchPathTemplate,
+            ),
+        )
     }
 
     private fun cleanSeoTitle(rawTitle: String): String {
@@ -363,8 +421,9 @@ class MediaDetailActivity : AppCompatActivity() {
         val title = extras.getStringExtra(EXTRA_TITLE).orEmpty()
         val coverUrl = extras.getStringExtra(EXTRA_COVER_URL)?.takeIf { it.isNotBlank() }
 
+        val storedSource = SourceStorage(this).getSources().firstOrNull { it.id == id }
         return DetailArgs(
-            source = Source(
+            source = storedSource ?: Source(
                 id = id,
                 name = name,
                 baseUrl = baseUrl,

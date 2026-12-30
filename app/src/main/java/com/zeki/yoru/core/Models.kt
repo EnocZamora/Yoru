@@ -1,12 +1,38 @@
 package com.zeki.yoru.core
 
+/**
+ * Configuración opcional del extractor HTML genérico. Todos los selectores son
+ * CSS de Jsoup; si quedan vacíos se usan heurísticas conservadoras.
+ */
+data class ExtractorConfig(
+    val resultSelector: String = "",
+    val titleSelector: String = "",
+    val linkSelector: String = "",
+    val coverSelector: String = "",
+    val episodeSelector: String = "",
+    val serverSelector: String = "",
+    val paginationSelector: String = "",
+    val detailTitleSelector: String = "",
+    val detailCoverSelector: String = "",
+    val synopsisSelector: String = "",
+    val customCategories: String = "",
+)
+
 data class Source(
     val id: String,
     val name: String,
     val baseUrl: String,
     val searchPathTemplate: String,
     val enabled: Boolean = true,
+    val adapterId: String = AdapterIds.AUTO,
+    val extractorConfig: ExtractorConfig = ExtractorConfig(),
 )
+
+object AdapterIds {
+    const val AUTO = "auto"
+    const val JKANIME = "jkanime"
+    const val GENERIC = "generic"
+}
 
 data class SearchResult(
     val title: String,
@@ -22,6 +48,7 @@ data class CatalogCategory(
     val url: String,
     val isGenre: Boolean = false,
     val section: String = "",
+    val userDefined: Boolean = false,
 )
 
 data class Episode(

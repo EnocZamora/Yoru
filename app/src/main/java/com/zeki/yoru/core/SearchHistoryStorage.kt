@@ -3,10 +3,12 @@ package com.zeki.yoru.core
 import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Historial corto de búsquedas recientes (máximo [MAX_QUERIES]) guardado en
- * SharedPreferences + JSON, sin duplicados y con la consulta más reciente primero.
+ * SharedPreferences + JSON versionado, sin duplicados y con la consulta más
+ * reciente primero. Migra de forma segura el formato legado (JSONArray).
  */
 class SearchHistoryStorage(context: Context) {
 
@@ -17,10 +19,9 @@ class SearchHistoryStorage(context: Context) {
     fun getQueries(): List<String> {
         val raw = prefs.getString(KEY_QUERIES, null) ?: return emptyList()
         return try {
-            val array = JSONArray(raw)
-            val queries = ArrayList<String>(array.length())
-            for (i in 0 until array.length()) {
-                val query = array.optString(i).trim()
+            val array = parseQueries(raw)
+            val queries = ArrayList<String>(array.size())
+            for (query in array) {
                 if (query.isNotEmpty() && queries.none { it.equals(query, ignoreCase = true) }) {
                     queries.add(query)
                 }
@@ -44,10 +45,7 @@ class SearchHistoryStorage(context: Context) {
                 updated.add(existing)
             }
         }
-
-        val array = JSONArray()
-        updated.forEach { array.put(it) }
-        prefs.edit().putString(KEY_QUERIES, array.toString()).apply()
+        save(updated)
     }
 
     @Synchronized
@@ -55,9 +53,39 @@ class SearchHistoryStorage(context: Context) {
         prefs.edit().remove(KEY_QUERIES).apply()
     }
 
+    private fun parseQueries(raw: String): List<String> {
+        val trimmed = raw.trim()
+        val array = if (trimmed.startsWith("[")) {
+            // Migración legado: array plano sin envoltura versionada.
+            JSONArray(trimmed)
+        } else {
+            val root = JSONObject(trimmed)
+            root.optJSONArray(KEY_ITEMS) ?: JSONArray()
+        }
+        val queries = ArrayList<String>(array.length())
+        for (i in 0 until array.length()) {
+            val value = array.optString(i).trim()
+            if (value.isNotEmpty()) queries.add(value)
+        }
+        return queries
+    }
+
+    private fun save(queries: List<String>) {
+        val array = JSONArray()
+        queries.forEach { array.put(it) }
+        val root = JSONObject().apply {
+            put(KEY_VERSION, SCHEMA_VERSION)
+            put(KEY_ITEMS, array)
+        }
+        prefs.edit().putString(KEY_QUERIES, root.toString()).apply()
+    }
+
     private companion object {
         const val PREFS_NAME = "yoru_search_history"
         const val KEY_QUERIES = "queries"
+        const val KEY_VERSION = "version"
+        const val KEY_ITEMS = "queries"
+        const val SCHEMA_VERSION = 1
         const val MAX_QUERIES = 10
     }
 }

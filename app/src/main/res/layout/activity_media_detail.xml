@@ -159,6 +159,14 @@
                 android:textColor="@color/yoru_text_secondary"
                 android:textSize="14sp"
                 android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/detailWebFallback"
+                style="@style/YoruActionButton"
+                android:layout_width="match_parent"
+                android:layout_marginTop="12dp"
+                android:text="@string/open_web_player"
+                android:visibility="gone" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

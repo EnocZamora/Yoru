@@ -16,4 +16,7 @@ interface SourceExtractor {
     suspend fun getVideoServers(episodeUrl: String): List<VideoServer>
 
     suspend fun resolveVideo(server: VideoServer): VideoSource?
+
+    /** URL del feed/catálogo general usado por la pestaña "Todo". */
+    fun defaultCatalogUrl(): String = source.baseUrl
 }

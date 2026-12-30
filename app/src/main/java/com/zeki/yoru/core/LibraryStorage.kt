@@ -27,6 +27,8 @@ data class LibraryEntry(
 
 /**
  * Biblioteca local de animes (Favoritos / Ver después) con SharedPreferences + JSON.
+ * El formato actual es versionado; si encuentra el array legado lo migra de
+ * forma transparente en la siguiente escritura.
  */
 class LibraryStorage(context: Context) {
 
@@ -37,7 +39,7 @@ class LibraryStorage(context: Context) {
     fun getAll(): List<LibraryEntry> {
         val raw = prefs.getString(KEY_ENTRIES, null) ?: return emptyList()
         return try {
-            val array = JSONArray(raw)
+            val array = parseEntriesArray(raw)
             val entries = ArrayList<LibraryEntry>(array.length())
             for (i in 0 until array.length()) {
                 val obj = array.optJSONObject(i) ?: continue
@@ -138,10 +140,25 @@ class LibraryStorage(context: Context) {
         save(entries)
     }
 
+    private fun parseEntriesArray(raw: String): JSONArray {
+        val trimmed = raw.trim()
+        return if (trimmed.startsWith("[")) {
+            // Formato legado v0: array plano de entradas.
+            JSONArray(trimmed)
+        } else {
+            val root = JSONObject(trimmed)
+            root.optJSONArray(KEY_ITEMS) ?: JSONArray()
+        }
+    }
+
     private fun save(entries: List<LibraryEntry>) {
         val array = JSONArray()
         entries.forEach { array.put(it.toJson()) }
-        prefs.edit().putString(KEY_ENTRIES, array.toString()).apply()
+        val root = JSONObject().apply {
+            put(KEY_VERSION, SCHEMA_VERSION)
+            put(KEY_ITEMS, array)
+        }
+        prefs.edit().putString(KEY_ENTRIES, root.toString()).apply()
     }
 
     private fun LibraryEntry.toJson(): JSONObject = JSONObject().apply {
@@ -183,6 +200,9 @@ class LibraryStorage(context: Context) {
     private companion object {
         const val PREFS_NAME = "yoru_library"
         const val KEY_ENTRIES = "entries"
+        const val KEY_VERSION = "version"
+        const val KEY_ITEMS = "entries"
+        const val SCHEMA_VERSION = 2
 
         const val KEY_MEDIA_URL = "mediaUrl"
         const val KEY_TITLE = "title"

@@ -7,8 +7,10 @@ import com.zeki.yoru.core.Episode
 import com.zeki.yoru.core.HttpClient
 import com.zeki.yoru.core.MediaInfo
 import com.zeki.yoru.core.SearchResult
+import com.zeki.yoru.core.ServerResolver
 import com.zeki.yoru.core.Source
 import com.zeki.yoru.core.SourceExtractor
+import com.zeki.yoru.core.SourceResolver
 import com.zeki.yoru.core.VideoServer
 import com.zeki.yoru.core.VideoSource
 import kotlinx.coroutines.CancellationException
@@ -37,17 +39,12 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
     override suspend fun search(query: String): List<SearchResult> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
 
-        val encoded = Uri.encode(query.trim())
-        val template = source.searchPathTemplate
-        val path = if (template.contains(PLACEHOLDER_QUERY)) {
-            template.replace(PLACEHOLDER_QUERY, encoded)
-        } else {
-            "/buscar/$encoded/"
-        }
-        val url = resolveUrl(path)
+        val url = SourceResolver.buildSearchUrl(source, query)
         val html = HttpClient.fetchHtml(url, referer = source.baseUrl)
         runCatching { parseSearch(html, url) }.getOrDefault(emptyList())
     }
+
+    override fun defaultCatalogUrl(): String = directoryUrl()
 
     override suspend fun getCatalogCategories(): List<CatalogCategory> =
         withContext(Dispatchers.IO) {
@@ -951,16 +948,8 @@ class JkAnimeExtractor(override val source: Source) : SourceExtractor {
         return IGNORED_HOSTS.any { lower.contains(it) }
     }
 
-    private fun serverName(url: String, index: Int): String {
-        val host = url.toHttpUrlOrNull()?.host
-            ?.removePrefix("www.")
-            ?.substringBefore('.')
-            ?.takeIf { it.isNotBlank() }
-            ?: return "Servidor ${index + 1}"
-        return host.replaceFirstChar { char ->
-            if (char.isLowerCase()) char.titlecase(Locale.ROOT) else char.toString()
-        }
-    }
+    private fun serverName(url: String, index: Int): String =
+        ServerResolver.resolveName(url)
 
     private fun absoluteHref(rawHref: String?, baseUrl: String): String? {
         val href = rawHref?.trim().orEmpty()

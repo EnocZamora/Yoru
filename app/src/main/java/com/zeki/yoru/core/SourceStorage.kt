@@ -6,8 +6,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Persistencia local de las fuentes usando SharedPreferences + JSON.
+ * Persistencia local de las fuentes usando SharedPreferences + JSON versionado.
  * No contiene fuentes por defecto: si no hay nada guardado devuelve una lista vacía.
+ * Migra de forma segura el formato legado (array plano).
  */
 class SourceStorage(context: Context) {
 
@@ -18,7 +19,7 @@ class SourceStorage(context: Context) {
     fun getSources(): List<Source> {
         val raw = prefs.getString(KEY_SOURCES, null) ?: return emptyList()
         return try {
-            val array = JSONArray(raw)
+            val array = parseSourcesArray(raw)
             buildList(array.length()) {
                 for (i in 0 until array.length()) {
                     val obj = array.optJSONObject(i) ?: continue
@@ -34,7 +35,11 @@ class SourceStorage(context: Context) {
     fun saveSources(sources: List<Source>) {
         val array = JSONArray()
         sources.forEach { array.put(it.toJson()) }
-        prefs.edit().putString(KEY_SOURCES, array.toString()).apply()
+        val root = JSONObject().apply {
+            put(KEY_VERSION, SCHEMA_VERSION)
+            put(KEY_ITEMS, array)
+        }
+        prefs.edit().putString(KEY_SOURCES, root.toString()).apply()
     }
 
     @Synchronized
@@ -68,37 +73,100 @@ class SourceStorage(context: Context) {
         }
     }
 
+    private fun parseSourcesArray(raw: String): JSONArray {
+        val trimmed = raw.trim()
+        return if (trimmed.startsWith("[")) {
+            JSONArray(trimmed)
+        } else {
+            val root = JSONObject(trimmed)
+            root.optJSONArray(KEY_ITEMS) ?: JSONArray()
+        }
+    }
+
     private fun Source.toJson(): JSONObject = JSONObject().apply {
         put(KEY_ID, id)
         put(KEY_NAME, name)
         put(KEY_BASE_URL, baseUrl)
         put(KEY_SEARCH_PATH_TEMPLATE, searchPathTemplate)
         put(KEY_ENABLED, enabled)
+        put(KEY_ADAPTER_ID, adapterId)
+        put(KEY_EXTRACTOR_CONFIG, extractorConfig.toJson())
     }
 
     private fun JSONObject.toSourceOrNull(): Source? {
         val id = optString(KEY_ID).takeIf { it.isNotBlank() } ?: return null
         val name = optString(KEY_NAME).takeIf { it.isNotBlank() } ?: return null
         val baseUrl = optString(KEY_BASE_URL).takeIf { it.isNotBlank() } ?: return null
-        val searchPathTemplate =
-            optString(KEY_SEARCH_PATH_TEMPLATE).takeIf { it.isNotBlank() } ?: return null
+        val template = optString(KEY_SEARCH_PATH_TEMPLATE).trim()
+            .ifBlank { DEFAULT_SEARCH_TEMPLATE }
+        val adapter = optString(KEY_ADAPTER_ID, AdapterIds.AUTO)
+            .takeIf { it.isNotBlank() } ?: AdapterIds.AUTO
         return Source(
             id = id,
             name = name,
             baseUrl = baseUrl,
-            searchPathTemplate = searchPathTemplate,
+            searchPathTemplate = template,
             enabled = optBoolean(KEY_ENABLED, true),
+            adapterId = adapter,
+            extractorConfig = optJSONObject(KEY_EXTRACTOR_CONFIG)?.toExtractorConfigOrEmpty()
+                ?: ExtractorConfig(),
         )
     }
 
+    private fun ExtractorConfig.toJson(): JSONObject = JSONObject().apply {
+        put(KEY_RESULT_SELECTOR, resultSelector)
+        put(KEY_TITLE_SELECTOR, titleSelector)
+        put(KEY_LINK_SELECTOR, linkSelector)
+        put(KEY_COVER_SELECTOR, coverSelector)
+        put(KEY_EPISODE_SELECTOR, episodeSelector)
+        put(KEY_SERVER_SELECTOR, serverSelector)
+        put(KEY_PAGINATION_SELECTOR, paginationSelector)
+        put(KEY_DETAIL_TITLE_SELECTOR, detailTitleSelector)
+        put(KEY_DETAIL_COVER_SELECTOR, detailCoverSelector)
+        put(KEY_SYNOPSIS_SELECTOR, synopsisSelector)
+        put(KEY_CUSTOM_CATEGORIES, customCategories)
+    }
+
+    private fun JSONObject.toExtractorConfigOrEmpty(): ExtractorConfig = ExtractorConfig(
+        resultSelector = optString(KEY_RESULT_SELECTOR),
+        titleSelector = optString(KEY_TITLE_SELECTOR),
+        linkSelector = optString(KEY_LINK_SELECTOR),
+        coverSelector = optString(KEY_COVER_SELECTOR),
+        episodeSelector = optString(KEY_EPISODE_SELECTOR),
+        serverSelector = optString(KEY_SERVER_SELECTOR),
+        paginationSelector = optString(KEY_PAGINATION_SELECTOR),
+        detailTitleSelector = optString(KEY_DETAIL_TITLE_SELECTOR),
+        detailCoverSelector = optString(KEY_DETAIL_COVER_SELECTOR),
+        synopsisSelector = optString(KEY_SYNOPSIS_SELECTOR),
+        customCategories = optString(KEY_CUSTOM_CATEGORIES),
+    )
+
     private companion object {
+        const val DEFAULT_SEARCH_TEMPLATE = "/?s={query}"
         const val PREFS_NAME = "yoru_sources"
         const val KEY_SOURCES = "sources"
+        const val KEY_VERSION = "version"
+        const val KEY_ITEMS = "sources"
+        const val SCHEMA_VERSION = 2
 
         const val KEY_ID = "id"
         const val KEY_NAME = "name"
         const val KEY_BASE_URL = "baseUrl"
         const val KEY_SEARCH_PATH_TEMPLATE = "searchPathTemplate"
         const val KEY_ENABLED = "enabled"
+        const val KEY_ADAPTER_ID = "adapterId"
+        const val KEY_EXTRACTOR_CONFIG = "extractorConfig"
+
+        const val KEY_RESULT_SELECTOR = "resultSelector"
+        const val KEY_TITLE_SELECTOR = "titleSelector"
+        const val KEY_LINK_SELECTOR = "linkSelector"
+        const val KEY_COVER_SELECTOR = "coverSelector"
+        const val KEY_EPISODE_SELECTOR = "episodeSelector"
+        const val KEY_SERVER_SELECTOR = "serverSelector"
+        const val KEY_PAGINATION_SELECTOR = "paginationSelector"
+        const val KEY_DETAIL_TITLE_SELECTOR = "detailTitleSelector"
+        const val KEY_DETAIL_COVER_SELECTOR = "detailCoverSelector"
+        const val KEY_SYNOPSIS_SELECTOR = "synopsisSelector"
+        const val KEY_CUSTOM_CATEGORIES = "customCategories"
     }
 }

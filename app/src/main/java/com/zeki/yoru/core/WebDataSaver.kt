@@ -6,9 +6,10 @@ import java.io.ByteArrayInputStream
 import java.util.Locale
 
 /**
- * Ahorro de datos para el respaldo WebView: bloquea anuncios, trackers y
- * recursos secundarios (imágenes/fuentes de terceros) sin tocar documentos
- * principales, iframes del reproductor ni medios (video/audio/HLS).
+ * Ahorro de datos para el respaldo WebView: bloquea trackers/anuncios
+ * conocidos y, cuando el ahorro está activo, recursos secundarios de terceros
+ * (imágenes/fuentes). Nunca intercepta documentos principales, iframes del
+ * reproductor ni medios (video/audio/HLS) para no romper la reproducción.
  */
 object WebDataSaver {
 
@@ -67,6 +68,12 @@ object WebDataSaver {
         "crwdcntrl.net",
         "sharethrough.com",
         "springserve.com",
+        "app-measurement.com",
+        "firebase-settings.crashlytics.com",
+        "graph.facebook.com",
+        "analytics.tiktok.com",
+        "static.doubleclick.net",
+        "pagead2.googlesyndication.com",
     )
 
     private val BLOCKED_PATH_REGEX = Regex(
@@ -76,6 +83,11 @@ object WebDataSaver {
     private val SECONDARY_EXTENSIONS = setOf(
         "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp",
         "woff", "woff2", "ttf", "otf", "eot",
+    )
+
+    private val MEDIA_EXTENSIONS = setOf(
+        "m3u8", "mp4", "m4v", "webm", "mkv", "mov", "ts", "m4s",
+        "mp3", "aac", "ogg", "oga", "opus", "flac", "wav", "vtt", "srt",
     )
 
     fun hostKey(host: String?): String? =
@@ -93,7 +105,6 @@ object WebDataSaver {
         pageHost: String?,
         documentHosts: Set<String>,
     ): Boolean {
-        if (!dataSaverActive) return false
         if (request.isForMainFrame) return false
 
         val url = request.url ?: return false
@@ -102,22 +113,28 @@ object WebDataSaver {
 
         val host = hostKey(url.host) ?: return false
         val dest = headerValue(request, "Sec-Fetch-Dest")
-        val isDocument = dest == "document" || dest == "iframe"
-
-        if (isBlockedHost(host)) return true
-        if (isDocument) return false
-
         val path = url.path?.lowercase(Locale.US).orEmpty()
-        if (BLOCKED_PATH_REGEX.containsMatchIn(path)) return true
+        val extension = path.substringAfterLast('.', "")
+
+        // Medios y manifiestos nunca se bloquean para no romper la reproducción.
+        if (dest == "video" || dest == "audio" || dest == "track" || dest == "empty") {
+            if (extension in MEDIA_EXTENSIONS) return false
+        }
+        if (extension in MEDIA_EXTENSIONS) return false
+
+        val trackerOrAd = isBlockedHost(host) || BLOCKED_PATH_REGEX.containsMatchIn(path)
+        if (trackerOrAd) return true
+
+        if (!dataSaverActive) return false
+
+        val isDocument = dest == "document" || dest == "iframe"
+        if (isDocument) return false
 
         val isThirdParty = host != pageHost && host !in documentHosts
         if (!isThirdParty) return false
 
         if (dest == "font" || dest == "image") return true
-        if (dest.isNullOrEmpty()) {
-            val extension = path.substringAfterLast('.', "")
-            if (extension in SECONDARY_EXTENSIONS) return true
-        }
+        if (dest.isNullOrEmpty() && extension in SECONDARY_EXTENSIONS) return true
         return false
     }
 

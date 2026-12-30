@@ -10,6 +10,19 @@
     <string name="source_name_hint">Nombre</string>
     <string name="source_base_url_hint">URL base (ej. https://ejemplo.com)</string>
     <string name="source_search_template_hint">Plantilla de búsqueda (ej. /buscar?q={query})</string>
+    <string name="source_search_template_optional_hint">Plantilla de búsqueda opcional (ej. /buscar?q={query})</string>
+    <string name="source_adapter_auto">Adaptador: automático</string>
+    <string name="source_adapter_label">Adaptador: %1$s</string>
+    <string name="source_resolved_url_preview">URL resuelta: %1$s</string>
+    <string name="source_test_connection">Probar conexión</string>
+    <string name="source_testing">Probando conexión…</string>
+    <string name="source_test_result_format">%1$s\nURL solicitada: %2$s\nURL final: %3$s</string>
+    <string name="source_advanced_toggle">Ajustes avanzados (HTML genérico)</string>
+    <string name="source_selector_results_hint">Selector de resultados (ej. .item)</string>
+    <string name="source_selector_episodes_hint">Selector de episodios (ej. .episodes a)</string>
+    <string name="source_selector_servers_hint">Selector de servidores/embeds (opcional)</string>
+    <string name="source_selector_pagination_hint">Selector de paginación (opcional)</string>
+    <string name="source_custom_categories_hint">Categorías propias: Nombre=/ruta; Otra=/ruta</string>
     <string name="save">Guardar</string>
     <string name="cancel">Cancelar</string>
     <string name="delete">Eliminar</string>
@@ -21,7 +34,7 @@
 
     <string name="error_name_required">El nombre es obligatorio.</string>
     <string name="error_base_url_invalid">La URL base debe empezar por http:// o https://.</string>
-    <string name="error_search_template_required">La plantilla de búsqueda es obligatoria.</string>
+    <string name="error_base_url_invalid_short">URL base inválida.</string>
 
     <string name="search">Buscar</string>
     <string name="search_source">Buscar en esta fuente</string>
@@ -43,6 +56,7 @@
     <string name="catalog_section_genres">Géneros</string>
     <string name="catalog_section_type">Tipo</string>
     <string name="catalog_section_category">Categoría</string>
+    <string name="catalog_section_custom">Propias</string>
     <string name="catalog_section_other">Más</string>
     <string name="genre_more">+%1$d</string>
 
@@ -66,9 +80,9 @@
     <string name="library_badge_watch_later">Ver después</string>
 
     <string name="open_user">Abrir usuario</string>
-    <string name="user_title">Usuario</string>
+    <string name="user_title">Cuenta</string>
     <string name="user_guest">Invitado</string>
-    <string name="user_subtitle">Sin cuentas ni inicio de sesión. Solo tu etiqueta y tu biblioteca.</string>
+    <string name="user_subtitle">Sin cuentas ni inicio de sesión. Tu perfil, listas e historial local.</string>
     <string name="user_label_title">Etiqueta</string>
     <string name="user_label_hint">Tu etiqueta (opcional)</string>
     <string name="data_saver_title">Ahorro de datos</string>
@@ -76,6 +90,32 @@
     <string name="data_saver_off">Desactivado</string>
     <string name="data_saver_cellular">Solo datos móviles</string>
     <string name="data_saver_always">Siempre</string>
+    <string name="network_status_format">Red: %1$s · Ahorro de datos: %2$s</string>
+    <string name="network_none">Sin conexión</string>
+    <string name="network_wifi">Wi-Fi</string>
+    <string name="network_cellular">Datos móviles</string>
+    <string name="network_other">Otra red</string>
+    <string name="network_metered">medida</string>
+    <string name="saver_state_active">activo</string>
+    <string name="saver_state_inactive">inactivo</string>
+    <string name="history_viewing_title">Historial de visualización</string>
+    <string name="history_viewing_empty">Sin progreso guardado.</string>
+    <string name="history_watched_title">Vistos</string>
+    <string name="history_watched_empty">Todavía no hay episodios vistos.</string>
+    <string name="history_search_title">Historial de búsqueda</string>
+    <string name="history_search_empty">Sin búsquedas recientes.</string>
+    <string name="history_progress_format">%1$d%% · %2$s</string>
+    <string name="history_web_view">Visto en reproductor web</string>
+    <string name="history_episode_format">Episodio: %1$s</string>
+    <string name="history_watched_meta">Completado</string>
+    <string name="history_search_meta">Búsqueda reciente</string>
+    <string name="clear_viewing_history">Borrar historial de visualización</string>
+    <string name="clear_search_history">Borrar historial de búsqueda</string>
+    <string name="clear_viewing_history_title">Borrar historial de visualización</string>
+    <string name="clear_viewing_history_message">Se borrarán el progreso y los episodios vistos. Tus Favoritos y Ver después no se modifican.</string>
+    <string name="clear_search_history_title">Borrar historial de búsqueda</string>
+    <string name="clear_search_history_message">Se borrarán solo las búsquedas recientes.</string>
+    <string name="clear_action">Borrar</string>
     <string name="about_title">Info</string>
     <string name="about_version">Yoru · Versión %1$s</string>
     <string name="about_creator">Hecho por Ezequiel</string>

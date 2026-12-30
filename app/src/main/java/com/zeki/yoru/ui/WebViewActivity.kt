@@ -25,6 +25,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.zeki.yoru.R
 import com.zeki.yoru.core.AppSettings
+import com.zeki.yoru.core.HistoryMetadata
+import com.zeki.yoru.core.HistoryStorage
 import com.zeki.yoru.core.HttpClient
 import com.zeki.yoru.core.WebDataSaver
 import com.zeki.yoru.databinding.ActivityWebviewBinding
@@ -38,6 +40,8 @@ class WebViewActivity : AppCompatActivity() {
     private var referer: String? = null
     private var userAgent: String = HttpClient.DEFAULT_UA
     private var dataSaverActive: Boolean = false
+    private var historyStorage: HistoryStorage? = null
+    private var historyMetadata: HistoryMetadata? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val documentHosts = CopyOnWriteArraySet<String>()
@@ -64,6 +68,7 @@ class WebViewActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         dataSaverActive = AppSettings.isDataSaverActive(this)
+        historyStorage = HistoryStorage(this)
         touchSlop = ViewConfiguration.get(this).scaledTouchSlop
 
         pageUrl = intent.getStringExtra(EXTRA_URL)?.trim().orEmpty()
@@ -75,6 +80,22 @@ class WebViewActivity : AppCompatActivity() {
         WebDataSaver.hostKey(Uri.parse(pageUrl).host)?.let { host ->
             pageHost = host
             documentHosts.add(host)
+        }
+
+        val mediaUrl = intent.getStringExtra(EXTRA_MEDIA_URL).orEmpty()
+        val episodeUrl = intent.getStringExtra(EXTRA_EPISODE_URL).orEmpty()
+        if (mediaUrl.isNotBlank() && episodeUrl.isNotBlank()) {
+            historyMetadata = HistoryMetadata(
+                mediaUrl = mediaUrl,
+                mediaTitle = intent.getStringExtra(EXTRA_MEDIA_TITLE).orEmpty(),
+                coverUrl = intent.getStringExtra(EXTRA_COVER_URL)?.takeIf { it.isNotBlank() },
+                sourceId = intent.getStringExtra(EXTRA_SOURCE_ID).orEmpty(),
+                sourceName = intent.getStringExtra(EXTRA_SOURCE_NAME).orEmpty(),
+                baseUrl = intent.getStringExtra(EXTRA_BASE_URL).orEmpty(),
+                searchPathTemplate = intent.getStringExtra(EXTRA_SEARCH_TEMPLATE).orEmpty(),
+                episodeUrl = episodeUrl,
+                episodeTitle = intent.getStringExtra(EXTRA_EPISODE_TITLE).orEmpty(),
+            )
         }
 
         val title = intent.getStringExtra(EXTRA_TITLE)?.trim().orEmpty()
@@ -133,6 +154,14 @@ class WebViewActivity : AppCompatActivity() {
             binding.webView.onResume()
             if (fullscreenView == null) showTopBar(autoHide = true)
         }
+    }
+
+    override fun onStop() {
+        // Registro al salir de la WebView efímera, nunca con timers.
+        historyMetadata?.let { metadata ->
+            historyStorage?.recordWebView(metadata)
+        }
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -393,6 +422,15 @@ class WebViewActivity : AppCompatActivity() {
         private const val EXTRA_URL = "url"
         private const val EXTRA_REFERER = "referer"
         private const val EXTRA_USER_AGENT = "userAgent"
+        private const val EXTRA_MEDIA_URL = "mediaUrl"
+        private const val EXTRA_MEDIA_TITLE = "mediaTitle"
+        private const val EXTRA_EPISODE_URL = "episodeUrl"
+        private const val EXTRA_EPISODE_TITLE = "episodeTitle"
+        private const val EXTRA_COVER_URL = "coverUrl"
+        private const val EXTRA_SOURCE_ID = "sourceId"
+        private const val EXTRA_SOURCE_NAME = "sourceName"
+        private const val EXTRA_BASE_URL = "baseUrl"
+        private const val EXTRA_SEARCH_TEMPLATE = "searchPathTemplate"
         private const val AUTO_HIDE_DELAY_MS = 3_500L
         private const val NOTICE_DURATION_MS = 6_500L
         private const val TAP_TIMEOUT_MS = 300L
@@ -402,9 +440,27 @@ class WebViewActivity : AppCompatActivity() {
             url: String,
             headers: Map<String, String> = emptyMap(),
             title: String? = null,
+            mediaUrl: String = "",
+            mediaTitle: String = "",
+            coverUrl: String? = null,
+            episodeUrl: String = "",
+            episodeTitle: String = "",
+            sourceId: String = "",
+            sourceName: String = "",
+            baseUrl: String = "",
+            searchPathTemplate: String = "",
         ): Intent = Intent(context, WebViewActivity::class.java).apply {
             if (!title.isNullOrBlank()) putExtra(EXTRA_TITLE, title)
             putExtra(EXTRA_URL, url)
+            putExtra(EXTRA_MEDIA_URL, mediaUrl)
+            putExtra(EXTRA_MEDIA_TITLE, mediaTitle)
+            putExtra(EXTRA_EPISODE_URL, episodeUrl)
+            putExtra(EXTRA_EPISODE_TITLE, episodeTitle)
+            if (!coverUrl.isNullOrBlank()) putExtra(EXTRA_COVER_URL, coverUrl)
+            putExtra(EXTRA_SOURCE_ID, sourceId)
+            putExtra(EXTRA_SOURCE_NAME, sourceName)
+            putExtra(EXTRA_BASE_URL, baseUrl)
+            putExtra(EXTRA_SEARCH_TEMPLATE, searchPathTemplate)
             headers.entries
                 .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
                 ?.value

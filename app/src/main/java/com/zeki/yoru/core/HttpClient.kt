@@ -6,9 +6,18 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import kotlinx.coroutines.CancellationException
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+
+data class HttpProbeResult(
+    val httpCode: Int?,
+    val finalUrl: String?,
+    val contentType: String?,
+    val elapsedMs: Long,
+    val error: String?,
+)
 
 /**
  * Cliente HTTP único de la app.
@@ -148,6 +157,48 @@ object HttpClient {
                 }
             }
             return output.toByteArray()
+        }
+    }
+
+    /**
+     * Prueba de una sola petición GET para diagnóstico de fuentes. Sigue
+     * redirecciones y devuelve código HTTP, URL final y error legible sin
+     * descargar el cuerpo completo.
+     */
+    fun probe(
+        url: String,
+        referer: String? = null,
+        userAgent: String = DEFAULT_UA,
+    ): HttpProbeResult {
+        val startedAt = System.currentTimeMillis()
+        return try {
+            val requestBuilder = Request.Builder()
+                .url(url)
+                .header("User-Agent", userAgent)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .get()
+            if (!referer.isNullOrBlank()) {
+                requestBuilder.header("Referer", referer)
+            }
+            client.newCall(requestBuilder.build()).execute().use { response ->
+                HttpProbeResult(
+                    httpCode = response.code,
+                    finalUrl = response.request.url.toString(),
+                    contentType = response.header("Content-Type"),
+                    elapsedMs = System.currentTimeMillis() - startedAt,
+                    error = if (response.isSuccessful) null else response.message.ifBlank { null },
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            HttpProbeResult(
+                httpCode = null,
+                finalUrl = null,
+                contentType = null,
+                elapsedMs = System.currentTimeMillis() - startedAt,
+                error = e.message ?: e.javaClass.simpleName,
+            )
         }
     }
 
