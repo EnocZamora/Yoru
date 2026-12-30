@@ -12,6 +12,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -379,22 +381,40 @@ object CoverLoader {
         val diskFiles: Int,
     )
 
-    fun cacheStats(context: Context): CacheStats {
-        val dir = File(context.applicationContext.cacheDir, DISK_DIR)
-        val files = dir.listFiles()?.filter { it.isFile }.orEmpty()
-        return CacheStats(
-            memoryBytes = memoryCache.size() * 1024,
-            diskBytes = files.sumOf { it.length() },
-            diskFiles = files.size,
-        )
+    suspend fun cacheStats(context: Context): CacheStats = withContext(Dispatchers.IO) {
+        currentCoroutineContext().ensureActive()
+        computeStats(context)
     }
 
-    fun clearCache(context: Context): CacheStats {
+    suspend fun clearCache(context: Context): CacheStats = withContext(Dispatchers.IO) {
+        currentCoroutineContext().ensureActive()
         memoryCache.evictAll()
         val dir = File(context.applicationContext.cacheDir, DISK_DIR)
-        runCatching { dir.listFiles()?.forEach { it.delete() } }
+        val files = runCatching { dir.listFiles() }.getOrNull()
+        if (files != null) {
+            for (file in files) {
+                currentCoroutineContext().ensureActive()
+                if (file.isFile) runCatching { file.delete() }
+            }
+        }
         lastCleanupMs = 0L
-        return cacheStats(context)
+        currentCoroutineContext().ensureActive()
+        computeStats(context)
+    }
+
+    private fun computeStats(context: Context): CacheStats {
+        val dir = File(context.applicationContext.cacheDir, DISK_DIR)
+        val files = runCatching { dir.listFiles()?.filter { it.isFile } }
+            .getOrNull()
+            .orEmpty()
+        val diskBytes = files.sumOf { file ->
+            runCatching { file.length() }.getOrDefault(0L)
+        }
+        return CacheStats(
+            memoryBytes = memoryCache.size() * 1024,
+            diskBytes = diskBytes,
+            diskFiles = files.size,
+        )
     }
 
     private fun displayBitmap(imageView: ImageView, bitmap: Bitmap, animate: Boolean) {
@@ -415,13 +435,9 @@ object CoverLoader {
 
     private fun showPlaceholder(imageView: ImageView) {
         imageView.animate().cancel()
+        imageView.animate().setListener(null)
         imageView.setImageDrawable(null)
         imageView.alpha = 1f
-        imageView.animate()
-            .alpha(0.62f)
-            .setDuration(650L)
-            .setStartDelay(0L)
-            .start()
     }
 
     private fun ensureCacheDir(context: Context): File {
@@ -474,37 +490,41 @@ object CoverLoader {
         }
     }
 
-    private fun maybeCleanupDiskCache(cacheDir: File, saverActive: Boolean) {
+    private suspend fun maybeCleanupDiskCache(cacheDir: File, saverActive: Boolean) {
         val now = System.currentTimeMillis()
         if (now - lastCleanupMs < CLEANUP_INTERVAL_MS) return
         synchronized(this) {
             if (now - lastCleanupMs < CLEANUP_INTERVAL_MS) return
             lastCleanupMs = now
-            val maxBytes = if (saverActive) DISK_MAX_BYTES_SAVER else DISK_MAX_BYTES_NORMAL
-            runCatching {
-                if (!cacheDir.isDirectory) return
-                val files = cacheDir.listFiles()?.filter { it.isFile } ?: return
-                var total = 0L
-                val survivors = ArrayList<File>(files.size)
-                for (file in files) {
-                    if (now - file.lastModified() > DISK_MAX_AGE_MS) {
-                        file.delete()
-                        continue
-                    }
-                    total += file.length()
-                    survivors.add(file)
+        }
+        val maxBytes = if (saverActive) DISK_MAX_BYTES_SAVER else DISK_MAX_BYTES_NORMAL
+        try {
+            if (!cacheDir.isDirectory) return
+            val files = cacheDir.listFiles()?.filter { it.isFile } ?: return
+            var total = 0L
+            val survivors = ArrayList<File>(files.size)
+            for (file in files) {
+                currentCoroutineContext().ensureActive()
+                if (now - file.lastModified() > DISK_MAX_AGE_MS) {
+                    file.delete()
+                    continue
                 }
-                if (total > maxBytes) {
-                    survivors.sortBy { it.lastModified() }
-                    for (file in survivors) {
-                        if (total <= maxBytes) break
-                        val size = file.length()
-                        if (file.delete()) total -= size
-                    }
-                }
-            }.onFailure {
-                Log.w(TAG, "Limpieza de caché de portadas fallida: ${it.message}")
+                total += file.length()
+                survivors.add(file)
             }
+            if (total > maxBytes) {
+                survivors.sortBy { it.lastModified() }
+                for (file in survivors) {
+                    currentCoroutineContext().ensureActive()
+                    if (total <= maxBytes) break
+                    val size = file.length()
+                    if (file.delete()) total -= size
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Limpieza de caché de portadas fallida: ${e.message}")
         }
     }
 }

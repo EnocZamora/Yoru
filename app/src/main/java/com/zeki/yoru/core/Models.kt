@@ -20,6 +20,19 @@ data class ExtractorConfig(
     val episodeTemplate: String = "",
 )
 
+enum class SourceHealthStatus(val storageValue: String) {
+    UNTESTED("UNTESTED"),
+    GREEN("GREEN"),
+    AMBER("AMBER"),
+    RED("RED");
+
+    companion object {
+        fun fromStorage(value: String?): SourceHealthStatus =
+            entries.firstOrNull { it.storageValue.equals(value?.trim(), ignoreCase = true) }
+                ?: UNTESTED
+    }
+}
+
 data class Source(
     val id: String,
     val name: String,
@@ -28,6 +41,9 @@ data class Source(
     val enabled: Boolean = true,
     val adapterId: String = AdapterIds.AUTO,
     val extractorConfig: ExtractorConfig = ExtractorConfig(),
+    val healthStatus: SourceHealthStatus = SourceHealthStatus.UNTESTED,
+    val healthReason: String = "",
+    val healthCheckedAt: Long = 0L,
 )
 
 object AdapterIds {

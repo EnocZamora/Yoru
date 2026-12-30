@@ -5,15 +5,15 @@
     android:viewportWidth="96"
     android:viewportHeight="96">
     <path
-        android:fillColor="@color/yoru_surface"
+        android:fillColor="?attr/yoruSurface"
         android:pathData="M48,4A44,44 0,1 0,48 92A44,44 0,1 0,48 4Z"
-        android:strokeColor="@color/yoru_border"
+        android:strokeColor="?attr/yoruBorder"
         android:strokeWidth="2" />
     <path
-        android:fillColor="@color/yoru_text_primary"
+        android:fillColor="?attr/yoruTextPrimary"
         android:fillType="evenOdd"
         android:pathData="M44,28A20,20 0,1 0,44 68A20,20 0,1 0,44 28ZM54,32A16,16 0,1 0,54 64A16,16 0,1 0,54 32Z" />
     <path
-        android:fillColor="@color/yoru_text_primary"
+        android:fillColor="?attr/yoruTextPrimary"
         android:pathData="M66,29L67.4,32.6L71,34L67.4,35.4L66,39L64.6,35.4L61,34L64.6,32.6Z" />
 </vector>

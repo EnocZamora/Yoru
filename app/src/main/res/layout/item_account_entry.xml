@@ -7,11 +7,11 @@
     android:layout_marginBottom="5dp"
     android:clickable="true"
     android:focusable="true"
-    app:cardBackgroundColor="@color/yoru_surface"
+    app:cardBackgroundColor="?attr/yoruSurface"
     app:cardCornerRadius="14dp"
     app:cardElevation="0dp"
-    app:rippleColor="@color/yoru_border"
-    app:strokeColor="@color/yoru_border"
+    app:rippleColor="?attr/yoruBorder"
+    app:strokeColor="?attr/yoruBorder"
     app:strokeWidth="1dp">
 
     <LinearLayout
@@ -43,7 +43,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="2"
-                android:textColor="@color/yoru_text_primary"
+                android:textColor="?attr/yoruTextPrimary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -54,7 +54,7 @@
                 android:layout_marginTop="3dp"
                 android:ellipsize="end"
                 android:maxLines="2"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="12sp" />
 
             <LinearLayout
@@ -68,12 +68,12 @@
                     android:id="@+id/accountBadge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_badge_outline"
+                    android:background="@drawable/bg_badge"
                     android:paddingStart="7dp"
                     android:paddingTop="2dp"
                     android:paddingEnd="7dp"
                     android:paddingBottom="2dp"
-                    android:textColor="@color/yoru_text_secondary"
+                    android:textColor="@color/yoru_badge_text"
                     android:textSize="10sp"
                     android:textStyle="bold"
                     android:visibility="gone" />
@@ -86,7 +86,7 @@
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:textColor="@color/yoru_text_secondary"
+                    android:textColor="?attr/yoruTextSecondary"
                     android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>
@@ -97,7 +97,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:text="›"
-            android:textColor="@color/yoru_text_secondary"
+            android:textColor="?attr/yoruTextSecondary"
             android:textSize="20sp" />
     </LinearLayout>
 

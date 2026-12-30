@@ -7,11 +7,11 @@
     android:layout_marginBottom="4dp"
     android:clickable="true"
     android:focusable="true"
-    app:cardBackgroundColor="@color/yoru_surface"
+    app:cardBackgroundColor="?attr/yoruSurface"
     app:cardCornerRadius="12dp"
     app:cardElevation="0dp"
-    app:rippleColor="@color/yoru_border"
-    app:strokeColor="@color/yoru_border"
+    app:rippleColor="?attr/yoruBorder"
+    app:strokeColor="?attr/yoruBorder"
     app:strokeWidth="1dp">
 
     <LinearLayout
@@ -31,7 +31,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="2"
-            android:textColor="@color/yoru_text_primary"
+            android:textColor="?attr/yoruTextPrimary"
             android:textSize="15sp" />
 
         <TextView
@@ -39,7 +39,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:text="›"
-            android:textColor="@color/yoru_text_secondary"
+            android:textColor="?attr/yoruTextSecondary"
             android:textSize="20sp" />
     </LinearLayout>
 

@@ -6,24 +6,15 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import java.util.concurrent.CopyOnWriteArraySet
 
-enum class ThemeMode(val storageValue: String) {
-    DARK("DARK"),
-    LIGHT("LIGHT");
+/** Paletas cerradas de Yoru. No se combinan entre sí. */
+enum class ThemeId(val storageValue: String) {
+    JADE("JADE"),
+    EMBER("EMBER"),
+    PAPEL("PAPEL");
 
     companion object {
-        fun fromStorage(value: String?): ThemeMode =
-            entries.firstOrNull { it.storageValue.equals(value?.trim(), ignoreCase = true) } ?: DARK
-    }
-}
-
-enum class ThemeAccent(val storageValue: String) {
-    YORU("YORU"),
-    AMBER("AMBER"),
-    JADE("JADE");
-
-    companion object {
-        fun fromStorage(value: String?): ThemeAccent =
-            entries.firstOrNull { it.storageValue.equals(value?.trim(), ignoreCase = true) } ?: YORU
+        fun fromStorage(value: String?): ThemeId? =
+            entries.firstOrNull { it.storageValue.equals(value?.trim(), ignoreCase = true) }
     }
 }
 
@@ -54,8 +45,9 @@ object AppSettings {
     private const val PREFS_NAME = "yoru_settings"
     private const val KEY_DATA_SAVER = "dataSaverMode"
     private const val KEY_USER_LABEL = "userLabel"
-    private const val KEY_THEME_MODE = "themeMode"
-    private const val KEY_THEME_ACCENT = "themeAccent"
+    private const val KEY_THEME_ID = "themeId"
+    private const val LEGACY_KEY_THEME_MODE = "themeMode"
+    private const val LEGACY_KEY_THEME_ACCENT = "themeAccent"
     private const val KEY_WEBVIEW_STRICT = "webViewStrict"
     private const val KEY_LAST_DIAGNOSTIC = "lastDiagnostic"
 
@@ -73,28 +65,41 @@ object AppSettings {
         themeListeners.remove(listener)
     }
 
-    fun getThemeMode(context: Context): ThemeMode =
-        ThemeMode.fromStorage(prefs(context).getString(KEY_THEME_MODE, ThemeMode.DARK.storageValue))
+    /**
+     * Migración retrocompatible del esquema anterior (themeMode + themeAccent):
+     * LIGHT -> Papel; DARK + JADE -> Yoru Jade; cualquier otro DARK -> Kintsugi Ember.
+     * Instalación nueva (sin ninguna clave) -> Yoru Jade.
+     */
+    fun getThemeId(context: Context): ThemeId {
+        val prefs = prefs(context)
+        ThemeId.fromStorage(prefs.getString(KEY_THEME_ID, null))?.let { return it }
+        val legacyMode = prefs.getString(LEGACY_KEY_THEME_MODE, null)
+        val legacyAccent = prefs.getString(LEGACY_KEY_THEME_ACCENT, null)
+        val migrated = when {
+            legacyMode == null && legacyAccent == null -> ThemeId.JADE
+            legacyMode.equals("LIGHT", ignoreCase = true) -> ThemeId.PAPEL
+            legacyAccent.equals("JADE", ignoreCase = true) -> ThemeId.JADE
+            else -> ThemeId.EMBER
+        }
+        prefs.edit()
+            .putString(KEY_THEME_ID, migrated.storageValue)
+            .remove(LEGACY_KEY_THEME_MODE)
+            .remove(LEGACY_KEY_THEME_ACCENT)
+            .apply()
+        return migrated
+    }
 
-    fun setThemeMode(context: Context, mode: ThemeMode) {
-        if (getThemeMode(context) == mode) return
-        prefs(context).edit().putString(KEY_THEME_MODE, mode.storageValue).apply()
+    fun setThemeId(context: Context, themeId: ThemeId) {
+        if (getThemeId(context) == themeId) return
+        prefs(context).edit()
+            .putString(KEY_THEME_ID, themeId.storageValue)
+            .remove(LEGACY_KEY_THEME_MODE)
+            .remove(LEGACY_KEY_THEME_ACCENT)
+            .apply()
         notifyThemeChanged()
     }
 
-    fun getThemeAccent(context: Context): ThemeAccent =
-        ThemeAccent.fromStorage(
-            prefs(context).getString(KEY_THEME_ACCENT, ThemeAccent.YORU.storageValue),
-        )
-
-    fun setThemeAccent(context: Context, accent: ThemeAccent) {
-        if (getThemeAccent(context) == accent) return
-        prefs(context).edit().putString(KEY_THEME_ACCENT, accent.storageValue).apply()
-        notifyThemeChanged()
-    }
-
-    fun themeSignature(context: Context): String =
-        "${getThemeMode(context).storageValue}:${getThemeAccent(context).storageValue}"
+    fun themeSignature(context: Context): String = getThemeId(context).storageValue
 
     private fun notifyThemeChanged() {
         themeListeners.forEach { listener -> runCatching { listener.onThemeChanged() } }

@@ -1,36 +1,171 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Yoru" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/yoru_bg</item>
-        <item name="android:statusBarColor">@color/yoru_bg</item>
-        <item name="android:navigationBarColor">@color/yoru_bg</item>
-        <item name="android:colorBackground">@color/yoru_bg</item>
-        <item name="colorPrimary">?attr/yoruAccent</item>
-        <item name="colorOnPrimary">?attr/yoruOnAccent</item>
-        <item name="colorSecondary">?attr/yoruAccent</item>
-        <item name="colorOnSecondary">?attr/yoruOnAccent</item>
-        <item name="colorSurface">@color/yoru_surface</item>
-        <item name="colorOnSurface">@color/yoru_text_primary</item>
-        <item name="colorSurfaceVariant">@color/yoru_surface</item>
-        <item name="colorOnSurfaceVariant">@color/yoru_text_secondary</item>
-        <item name="colorOutline">@color/yoru_border</item>
-        <item name="colorOnBackground">@color/yoru_text_primary</item>
-        <item name="colorError">@color/yoru_error</item>
-        <item name="colorControlActivated">?attr/yoruAccent</item>
-        <item name="colorControlNormal">@color/yoru_text_secondary</item>
-        <item name="colorAccent">?attr/yoruAccent</item>
-        <item name="yoruAccent">@color/yoru_accent_yoru</item>
-        <item name="yoruOnAccent">@color/yoru_on_accent_yoru</item>
+    <style name="Theme.Yoru" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/jade_bg</item>
+        <item name="android:statusBarColor">@color/jade_bg</item>
+        <item name="android:navigationBarColor">@color/jade_bg</item>
+        <item name="android:colorBackground">@color/jade_bg</item>
+        <item name="colorPrimary">@color/jade_accent</item>
+        <item name="colorOnPrimary">@color/jade_on_accent</item>
+        <item name="colorPrimaryContainer">@color/jade_elevated</item>
+        <item name="colorOnPrimaryContainer">@color/jade_text_primary</item>
+        <item name="colorSecondary">@color/jade_accent</item>
+        <item name="colorOnSecondary">@color/jade_on_accent</item>
+        <item name="colorSecondaryContainer">@color/jade_elevated</item>
+        <item name="colorOnSecondaryContainer">@color/jade_text_primary</item>
+        <item name="colorSurface">@color/jade_surface</item>
+        <item name="colorOnSurface">@color/jade_text_primary</item>
+        <item name="colorSurfaceVariant">@color/jade_surface</item>
+        <item name="colorOnSurfaceVariant">@color/jade_text_secondary</item>
+        <item name="colorSurfaceContainer">@color/jade_surface</item>
+        <item name="colorSurfaceContainerLow">@color/jade_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/jade_elevated</item>
+        <item name="colorSurfaceContainerHighest">@color/jade_elevated</item>
+        <item name="colorOutline">@color/jade_border</item>
+        <item name="colorOutlineVariant">@color/jade_border</item>
+        <item name="colorOnBackground">@color/jade_text_primary</item>
+        <item name="colorError">@color/jade_error</item>
+        <item name="colorOnError">@color/jade_bg</item>
+        <item name="colorErrorContainer">@color/jade_elevated</item>
+        <item name="colorOnErrorContainer">@color/jade_error</item>
+        <item name="colorControlActivated">@color/jade_accent</item>
+        <item name="colorControlNormal">@color/jade_text_secondary</item>
+        <item name="colorControlHighlight">@color/jade_accent_pressed</item>
+        <item name="colorAccent">@color/jade_accent</item>
+        <item name="colorButtonNormal">@color/jade_surface</item>
+        <item name="android:textColorPrimary">@color/jade_text_primary</item>
+        <item name="android:textColorSecondary">@color/jade_text_secondary</item>
+        <item name="android:textColorHint">@color/jade_text_secondary</item>
+        <item name="yoruBg">@color/jade_bg</item>
+        <item name="yoruSurface">@color/jade_surface</item>
+        <item name="yoruElevated">@color/jade_elevated</item>
+        <item name="yoruBorder">@color/jade_border</item>
+        <item name="yoruTextPrimary">@color/jade_text_primary</item>
+        <item name="yoruTextSecondary">@color/jade_text_secondary</item>
+        <item name="yoruDisabledText">@color/jade_disabled_text</item>
+        <item name="yoruAccent">@color/jade_accent</item>
+        <item name="yoruOnAccent">@color/jade_on_accent</item>
+        <item name="yoruAccentPressed">@color/jade_accent_pressed</item>
+        <item name="yoruError">@color/jade_error</item>
+        <item name="yoruOverlay">@color/jade_overlay</item>
+        <item name="yoruNoticeBg">@color/jade_notice_bg</item>
+        <item name="yoruPlayerScrim">@color/jade_player_scrim</item>
+        <item name="yoruHealthGreen">@color/jade_health_green</item>
+        <item name="yoruHealthAmber">@color/jade_health_amber</item>
+        <item name="yoruHealthRed">@color/jade_health_red</item>
+        <item name="yoruHealthGray">@color/jade_health_gray</item>
     </style>
 
-    <style name="ThemeOverlay.Yoru.AccentAmber" parent="">
-        <item name="yoruAccent">@color/yoru_accent_amber</item>
-        <item name="yoruOnAccent">@color/yoru_on_accent_amber</item>
+    <style name="Theme.Yoru.Ember" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/ember_bg</item>
+        <item name="android:statusBarColor">@color/ember_bg</item>
+        <item name="android:navigationBarColor">@color/ember_bg</item>
+        <item name="android:colorBackground">@color/ember_bg</item>
+        <item name="colorPrimary">@color/ember_accent</item>
+        <item name="colorOnPrimary">@color/ember_on_accent</item>
+        <item name="colorPrimaryContainer">@color/ember_elevated</item>
+        <item name="colorOnPrimaryContainer">@color/ember_text_primary</item>
+        <item name="colorSecondary">@color/ember_accent</item>
+        <item name="colorOnSecondary">@color/ember_on_accent</item>
+        <item name="colorSecondaryContainer">@color/ember_elevated</item>
+        <item name="colorOnSecondaryContainer">@color/ember_text_primary</item>
+        <item name="colorSurface">@color/ember_surface</item>
+        <item name="colorOnSurface">@color/ember_text_primary</item>
+        <item name="colorSurfaceVariant">@color/ember_surface</item>
+        <item name="colorOnSurfaceVariant">@color/ember_text_secondary</item>
+        <item name="colorSurfaceContainer">@color/ember_surface</item>
+        <item name="colorSurfaceContainerLow">@color/ember_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/ember_elevated</item>
+        <item name="colorSurfaceContainerHighest">@color/ember_elevated</item>
+        <item name="colorOutline">@color/ember_border</item>
+        <item name="colorOutlineVariant">@color/ember_border</item>
+        <item name="colorOnBackground">@color/ember_text_primary</item>
+        <item name="colorError">@color/ember_error</item>
+        <item name="colorOnError">@color/ember_bg</item>
+        <item name="colorErrorContainer">@color/ember_elevated</item>
+        <item name="colorOnErrorContainer">@color/ember_error</item>
+        <item name="colorControlActivated">@color/ember_accent</item>
+        <item name="colorControlNormal">@color/ember_text_secondary</item>
+        <item name="colorControlHighlight">@color/ember_accent_pressed</item>
+        <item name="colorAccent">@color/ember_accent</item>
+        <item name="colorButtonNormal">@color/ember_surface</item>
+        <item name="android:textColorPrimary">@color/ember_text_primary</item>
+        <item name="android:textColorSecondary">@color/ember_text_secondary</item>
+        <item name="android:textColorHint">@color/ember_text_secondary</item>
+        <item name="yoruBg">@color/ember_bg</item>
+        <item name="yoruSurface">@color/ember_surface</item>
+        <item name="yoruElevated">@color/ember_elevated</item>
+        <item name="yoruBorder">@color/ember_border</item>
+        <item name="yoruTextPrimary">@color/ember_text_primary</item>
+        <item name="yoruTextSecondary">@color/ember_text_secondary</item>
+        <item name="yoruDisabledText">@color/ember_disabled_text</item>
+        <item name="yoruAccent">@color/ember_accent</item>
+        <item name="yoruOnAccent">@color/ember_on_accent</item>
+        <item name="yoruAccentPressed">@color/ember_accent_pressed</item>
+        <item name="yoruError">@color/ember_error</item>
+        <item name="yoruOverlay">@color/ember_overlay</item>
+        <item name="yoruNoticeBg">@color/ember_notice_bg</item>
+        <item name="yoruPlayerScrim">@color/ember_player_scrim</item>
+        <item name="yoruHealthGreen">@color/ember_health_green</item>
+        <item name="yoruHealthAmber">@color/ember_health_amber</item>
+        <item name="yoruHealthRed">@color/ember_health_red</item>
+        <item name="yoruHealthGray">@color/ember_health_gray</item>
     </style>
 
-    <style name="ThemeOverlay.Yoru.AccentJade" parent="">
-        <item name="yoruAccent">@color/yoru_accent_jade</item>
-        <item name="yoruOnAccent">@color/yoru_on_accent_jade</item>
+    <style name="Theme.Yoru.Papel" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:windowBackground">@color/papel_bg</item>
+        <item name="android:statusBarColor">@color/papel_bg</item>
+        <item name="android:navigationBarColor">@color/papel_bg</item>
+        <item name="android:colorBackground">@color/papel_bg</item>
+        <item name="colorPrimary">@color/papel_accent</item>
+        <item name="colorOnPrimary">@color/papel_on_accent</item>
+        <item name="colorPrimaryContainer">@color/papel_elevated</item>
+        <item name="colorOnPrimaryContainer">@color/papel_text_primary</item>
+        <item name="colorSecondary">@color/papel_accent</item>
+        <item name="colorOnSecondary">@color/papel_on_accent</item>
+        <item name="colorSecondaryContainer">@color/papel_elevated</item>
+        <item name="colorOnSecondaryContainer">@color/papel_text_primary</item>
+        <item name="colorSurface">@color/papel_surface</item>
+        <item name="colorOnSurface">@color/papel_text_primary</item>
+        <item name="colorSurfaceVariant">@color/papel_surface</item>
+        <item name="colorOnSurfaceVariant">@color/papel_text_secondary</item>
+        <item name="colorSurfaceContainer">@color/papel_surface</item>
+        <item name="colorSurfaceContainerLow">@color/papel_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/papel_elevated</item>
+        <item name="colorSurfaceContainerHighest">@color/papel_elevated</item>
+        <item name="colorOutline">@color/papel_border</item>
+        <item name="colorOutlineVariant">@color/papel_border</item>
+        <item name="colorOnBackground">@color/papel_text_primary</item>
+        <item name="colorError">@color/papel_error</item>
+        <item name="colorOnError">@color/papel_bg</item>
+        <item name="colorErrorContainer">@color/papel_elevated</item>
+        <item name="colorOnErrorContainer">@color/papel_error</item>
+        <item name="colorControlActivated">@color/papel_accent</item>
+        <item name="colorControlNormal">@color/papel_text_secondary</item>
+        <item name="colorControlHighlight">@color/papel_accent_pressed</item>
+        <item name="colorAccent">@color/papel_accent</item>
+        <item name="colorButtonNormal">@color/papel_surface</item>
+        <item name="android:textColorPrimary">@color/papel_text_primary</item>
+        <item name="android:textColorSecondary">@color/papel_text_secondary</item>
+        <item name="android:textColorHint">@color/papel_text_secondary</item>
+        <item name="yoruBg">@color/papel_bg</item>
+        <item name="yoruSurface">@color/papel_surface</item>
+        <item name="yoruElevated">@color/papel_elevated</item>
+        <item name="yoruBorder">@color/papel_border</item>
+        <item name="yoruTextPrimary">@color/papel_text_primary</item>
+        <item name="yoruTextSecondary">@color/papel_text_secondary</item>
+        <item name="yoruDisabledText">@color/papel_disabled_text</item>
+        <item name="yoruAccent">@color/papel_accent</item>
+        <item name="yoruOnAccent">@color/papel_on_accent</item>
+        <item name="yoruAccentPressed">@color/papel_accent_pressed</item>
+        <item name="yoruError">@color/papel_error</item>
+        <item name="yoruOverlay">@color/papel_overlay</item>
+        <item name="yoruNoticeBg">@color/papel_notice_bg</item>
+        <item name="yoruPlayerScrim">@color/papel_player_scrim</item>
+        <item name="yoruHealthGreen">@color/papel_health_green</item>
+        <item name="yoruHealthAmber">@color/papel_health_amber</item>
+        <item name="yoruHealthRed">@color/papel_health_red</item>
+        <item name="yoruHealthGray">@color/papel_health_gray</item>
     </style>
 
     <style name="YoruActionButton">
@@ -45,7 +180,7 @@
         <item name="android:paddingTop">10dp</item>
         <item name="android:paddingEnd">16dp</item>
         <item name="android:paddingBottom">10dp</item>
-        <item name="android:textColor">?attr/yoruOnAccent</item>
+        <item name="android:textColor">@color/yoru_action_text</item>
         <item name="android:textSize">13sp</item>
     </style>
 
@@ -65,5 +200,27 @@
         <item name="android:textSize">13sp</item>
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="YoruRadioButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:buttonTint">@color/yoru_control_tint</item>
+        <item name="android:textColor">@color/yoru_text_csl</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="YoruThemeCard">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="cardBackgroundColor">@color/yoru_theme_card_bg</item>
+        <item name="strokeColor">@color/yoru_theme_card_stroke</item>
+        <item name="strokeWidth">2dp</item>
+        <item name="cardCornerRadius">14dp</item>
+        <item name="cardElevation">0dp</item>
+        <item name="rippleColor">?attr/yoruAccent</item>
     </style>
 </resources>

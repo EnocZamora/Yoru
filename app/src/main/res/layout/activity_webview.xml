@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/yoru_bg">
+    android:background="?attr/yoruBg">
 
     <WebView
         android:id="@+id/webView"
@@ -15,7 +15,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
-        android:background="@color/yoru_overlay"
+        android:background="?attr/yoruOverlay"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="8dp"
@@ -30,7 +30,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/close"
             android:src="@drawable/ic_close"
-            app:tint="@color/yoru_text_primary" />
+            app:tint="@color/yoru_nav_icon" />
 
         <TextView
             android:id="@+id/webTitle"
@@ -40,7 +40,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/yoru_text_primary"
+            android:textColor="@color/yoru_text_csl"
             android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -54,7 +54,7 @@
         android:indeterminate="false"
         android:max="100"
         android:progress="0"
-        android:progressTint="@color/yoru_text_primary"
+        android:progressTint="@color/yoru_progress_tint"
         android:visibility="invisible" />
 
     <TextView
@@ -76,7 +76,7 @@
         android:paddingEnd="12dp"
         android:paddingBottom="7dp"
         android:text="@string/web_notice_quality"
-        android:textColor="@color/yoru_text_secondary"
+        android:textColor="?attr/yoruTextSecondary"
         android:textSize="11sp"
         android:visibility="gone" />
 
@@ -88,7 +88,7 @@
         android:layout_marginStart="24dp"
         android:layout_marginEnd="24dp"
         android:gravity="center"
-        android:textColor="@color/yoru_error"
+        android:textColor="@color/yoru_error_text"
         android:textSize="14sp"
         android:visibility="gone" />
 

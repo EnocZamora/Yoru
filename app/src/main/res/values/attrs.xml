@@ -1,5 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <attr name="yoruBg" format="color" />
+    <attr name="yoruSurface" format="color" />
+    <attr name="yoruElevated" format="color" />
+    <attr name="yoruBorder" format="color" />
+    <attr name="yoruTextPrimary" format="color" />
+    <attr name="yoruTextSecondary" format="color" />
+    <attr name="yoruDisabledText" format="color" />
     <attr name="yoruAccent" format="color" />
     <attr name="yoruOnAccent" format="color" />
+    <attr name="yoruAccentPressed" format="color" />
+    <attr name="yoruError" format="color" />
+    <attr name="yoruOverlay" format="color" />
+    <attr name="yoruNoticeBg" format="color" />
+    <attr name="yoruPlayerScrim" format="color" />
+    <attr name="yoruHealthGreen" format="color" />
+    <attr name="yoruHealthAmber" format="color" />
+    <attr name="yoruHealthRed" format="color" />
+    <attr name="yoruHealthGray" format="color" />
 </resources>

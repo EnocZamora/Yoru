@@ -31,6 +31,7 @@ import com.zeki.yoru.core.HistoryMetadata
 import com.zeki.yoru.core.HistoryStorage
 import com.zeki.yoru.core.HttpClient
 import com.zeki.yoru.core.ServerResolver
+import com.zeki.yoru.core.ThemeId
 import com.zeki.yoru.core.WebDataSaver
 import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ActivityWebviewBinding
@@ -63,9 +64,15 @@ class WebViewActivity : AppCompatActivity() {
     private var touchDownY = 0f
     private var touchDownTime = 0L
     private var touchSlop = 0
+    private var appliedPaletteId: ThemeId? = null
 
     private val hideTopBarRunnable = Runnable { hideTopBar() }
-    private val hideNoticeRunnable = Runnable { binding.webNotice.fadeOut(150L) }
+    private val hideNoticeRunnable = Runnable {
+        if (::binding.isInitialized) {
+            binding.webNotice.visibility = View.GONE
+            binding.webNotice.alpha = 1f
+        }
+    }
     private val themeListener = AppSettings.ThemeChangeListener { applyThemeColors() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -192,10 +199,6 @@ class WebViewActivity : AppCompatActivity() {
         fullscreenCallback = null
         fullscreenView = null
         if (::binding.isInitialized) {
-            binding.topBar.animate().cancel()
-            binding.webNotice.animate().cancel()
-            binding.webProgress.animate().cancel()
-            binding.webError.animate().cancel()
             binding.fullscreenContainer.removeAllViews()
             binding.webView.apply {
                 setOnTouchListener(null)
@@ -238,10 +241,11 @@ class WebViewActivity : AppCompatActivity() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 if (isFinishing || isDestroyed || !::binding.isInitialized) return
                 binding.webProgress.progress = newProgress
-                if (newProgress in 1..99) {
-                    binding.webProgress.fadeIn(120L)
-                } else if (newProgress >= 100) {
-                    binding.webProgress.fadeOut(120L, keepSpace = true)
+                binding.webProgress.alpha = 1f
+                binding.webProgress.visibility = if (newProgress in 1..99) {
+                    View.VISIBLE
+                } else {
+                    View.INVISIBLE
                 }
             }
 
@@ -258,7 +262,8 @@ class WebViewActivity : AppCompatActivity() {
                 fullscreenCallback = callback
                 hideTopBar()
                 handler.removeCallbacks(hideNoticeRunnable)
-                binding.webNotice.fadeOut(120L)
+                binding.webNotice.visibility = View.GONE
+                binding.webNotice.alpha = 1f
                 binding.fullscreenContainer.removeAllViews()
                 binding.fullscreenContainer.addView(
                     view,
@@ -284,17 +289,18 @@ class WebViewActivity : AppCompatActivity() {
                     pageHost = host
                     documentHosts.add(host)
                 }
-                binding.webError.fadeOut()
+                binding.webError.visibility = View.GONE
                 binding.webProgress.progress = 0
-                binding.webProgress.fadeIn(120L)
+                binding.webProgress.alpha = 1f
+                binding.webProgress.visibility = View.VISIBLE
                 showTopBar(autoHide = true)
                 showNoticeTemporarily()
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (isFinishing || isDestroyed || !::binding.isInitialized) return
-                binding.webProgress.fadeOut(120L, keepSpace = true)
-                binding.webError.fadeOut()
+                binding.webProgress.visibility = View.INVISIBLE
+                binding.webError.visibility = View.GONE
                 showTopBar(autoHide = true)
                 showNoticeTemporarily()
             }
@@ -388,7 +394,8 @@ class WebViewActivity : AppCompatActivity() {
     private fun showTopBar(autoHide: Boolean) {
         if (fullscreenView != null || isFinishing || isDestroyed || !::binding.isInitialized) return
         topBarVisible = true
-        binding.topBar.fadeIn(150L)
+        binding.topBar.alpha = 1f
+        binding.topBar.visibility = View.VISIBLE
         if (autoHide) {
             scheduleTopBarHide()
         } else {
@@ -407,7 +414,8 @@ class WebViewActivity : AppCompatActivity() {
         handler.removeCallbacks(hideTopBarRunnable)
         if (!topBarVisible || isFinishing || isDestroyed || !::binding.isInitialized) return
         topBarVisible = false
-        binding.topBar.fadeOut(150L, keepSpace = true)
+        binding.topBar.visibility = View.INVISIBLE
+        binding.topBar.alpha = 1f
     }
 
     private fun toggleTopBar() {
@@ -417,7 +425,8 @@ class WebViewActivity : AppCompatActivity() {
     private fun showNoticeTemporarily() {
         if (fullscreenView != null || isFinishing || isDestroyed || !::binding.isInitialized) return
         handler.removeCallbacks(hideNoticeRunnable)
-        binding.webNotice.fadeIn(180L)
+        binding.webNotice.alpha = 1f
+        binding.webNotice.visibility = View.VISIBLE
         handler.postDelayed(hideNoticeRunnable, NOTICE_DURATION_MS)
     }
 
@@ -436,14 +445,53 @@ class WebViewActivity : AppCompatActivity() {
     private fun applyThemeColors() {
         if (!::binding.isInitialized) return
         val palette = YoruTheme.palette(this)
+        if (appliedPaletteId == palette.themeId) return
+        appliedPaletteId = palette.themeId
         binding.root.setBackgroundColor(palette.background)
         binding.webView.setBackgroundColor(palette.background)
         binding.topBar.setBackgroundColor(palette.overlay)
-        binding.webTitle.setTextColor(palette.textPrimary)
-        binding.backButton.imageTintList = ColorStateList.valueOf(palette.textPrimary)
-        binding.webProgress.progressTintList = ColorStateList.valueOf(palette.accent)
-        binding.webNotice.setTextColor(palette.textSecondary)
-        binding.webError.setTextColor(palette.error)
+
+        val navTint = ColorStateList(
+            arrayOf(
+                intArrayOf(-android.R.attr.state_enabled),
+                intArrayOf(android.R.attr.state_pressed),
+                intArrayOf(),
+            ),
+            intArrayOf(palette.disabledText, palette.accent, palette.textPrimary),
+        )
+        val titleText = ColorStateList(
+            arrayOf(
+                intArrayOf(-android.R.attr.state_enabled),
+                intArrayOf(),
+            ),
+            intArrayOf(palette.disabledText, palette.textPrimary),
+        )
+        val secondaryText = ColorStateList(
+            arrayOf(
+                intArrayOf(-android.R.attr.state_enabled),
+                intArrayOf(),
+            ),
+            intArrayOf(palette.disabledText, palette.textSecondary),
+        )
+        val errorText = ColorStateList(
+            arrayOf(
+                intArrayOf(-android.R.attr.state_enabled),
+                intArrayOf(),
+            ),
+            intArrayOf(palette.disabledText, palette.error),
+        )
+        val progressTint = ColorStateList(
+            arrayOf(
+                intArrayOf(-android.R.attr.state_enabled),
+                intArrayOf(),
+            ),
+            intArrayOf(palette.disabledText, palette.accent),
+        )
+        binding.webTitle.setTextColor(titleText)
+        binding.backButton.imageTintList = navTint
+        binding.webProgress.progressTintList = progressTint
+        binding.webNotice.setTextColor(secondaryText)
+        binding.webError.setTextColor(errorText)
         YoruTheme.applySystemBars(this, palette.background)
     }
 
@@ -474,9 +522,11 @@ class WebViewActivity : AppCompatActivity() {
 
     private fun showError() {
         if (isFinishing || isDestroyed || !::binding.isInitialized) return
-        binding.webProgress.fadeOut(120L, keepSpace = true)
+        binding.webProgress.visibility = View.INVISIBLE
+        binding.webProgress.alpha = 1f
         binding.webError.text = getString(R.string.web_player_error)
-        binding.webError.fadeIn()
+        binding.webError.alpha = 1f
+        binding.webError.visibility = View.VISIBLE
     }
 
     private fun hostOf(url: String): String? = runCatching {

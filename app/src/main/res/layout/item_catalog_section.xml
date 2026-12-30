@@ -14,7 +14,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:paddingStart="20dp"
-        android:textColor="@color/yoru_text_secondary"
+        android:textColor="?attr/yoruTextSecondary"
         android:textSize="11sp" />
 
     <HorizontalScrollView

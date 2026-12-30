@@ -2,10 +2,9 @@ package com.zeki.yoru.core
 
 import android.app.Activity
 import android.content.Context
-import android.content.res.Configuration
+import android.content.res.ColorStateList
 import android.graphics.Color
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.zeki.yoru.R
@@ -14,31 +13,67 @@ import com.zeki.yoru.R
 object YoruTheme {
 
     data class Palette(
+        val themeId: ThemeId,
         val background: Int,
         val surface: Int,
+        val elevated: Int,
         val border: Int,
         val textPrimary: Int,
         val textSecondary: Int,
+        val disabledText: Int,
+        val accent: Int,
+        val onAccent: Int,
+        val accentPressed: Int,
         val error: Int,
         val overlay: Int,
         val noticeBackground: Int,
-        val accent: Int,
-        val onAccent: Int,
-    )
+        val playerScrim: Int,
+        val healthGreen: Int,
+        val healthAmber: Int,
+        val healthRed: Int,
+        val healthGray: Int,
+    ) {
+        fun actionTextCsl(): ColorStateList = ColorStateList(
+            arrayOf(
+                intArrayOf(-android.R.attr.state_enabled),
+                intArrayOf(android.R.attr.state_pressed),
+                intArrayOf(),
+            ),
+            intArrayOf(disabledText, onAccent, onAccent),
+        )
 
+        fun chipTextCsl(): ColorStateList = ColorStateList(
+            arrayOf(
+                intArrayOf(-android.R.attr.state_enabled),
+                intArrayOf(android.R.attr.state_selected),
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf(android.R.attr.state_pressed),
+                intArrayOf(),
+            ),
+            intArrayOf(disabledText, onAccent, onAccent, textPrimary, textPrimary),
+        )
+
+        fun controlTintCsl(): ColorStateList = ColorStateList(
+            arrayOf(
+                intArrayOf(-android.R.attr.state_enabled),
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf(android.R.attr.state_selected),
+                intArrayOf(),
+            ),
+            intArrayOf(disabledText, accent, accent, textSecondary),
+        )
+
+    }
+
+    fun themeRes(themeId: ThemeId): Int = when (themeId) {
+        ThemeId.JADE -> R.style.Theme_Yoru
+        ThemeId.EMBER -> R.style.Theme_Yoru_Ember
+        ThemeId.PAPEL -> R.style.Theme_Yoru_Papel
+    }
+
+    /** Debe llamarse antes de super.onCreate() para que el layout use el tema correcto. */
     fun prepare(activity: AppCompatActivity) {
-        val dark = AppSettings.getThemeMode(activity) == ThemeMode.DARK
-        activity.delegate.localNightMode = if (dark) {
-            AppCompatDelegate.MODE_NIGHT_YES
-        } else {
-            AppCompatDelegate.MODE_NIGHT_NO
-        }
-        val overlay = when (AppSettings.getThemeAccent(activity)) {
-            ThemeAccent.AMBER -> R.style.ThemeOverlay_Yoru_AccentAmber
-            ThemeAccent.JADE -> R.style.ThemeOverlay_Yoru_AccentJade
-            ThemeAccent.YORU -> 0
-        }
-        if (overlay != 0) activity.theme.applyStyle(overlay, true)
+        activity.setTheme(themeRes(AppSettings.getThemeId(activity)))
     }
 
     /**
@@ -47,36 +82,80 @@ object YoruTheme {
      * actualizar colores en vivo sin recrearse ni perder su sesión.
      */
     fun palette(context: Context): Palette {
-        val themed = paletteContext(context)
-        val (accentRes, onAccentRes) = when (AppSettings.getThemeAccent(context)) {
-            ThemeAccent.YORU -> R.color.yoru_accent_yoru to R.color.yoru_on_accent_yoru
-            ThemeAccent.AMBER -> R.color.yoru_accent_amber to R.color.yoru_on_accent_amber
-            ThemeAccent.JADE -> R.color.yoru_accent_jade to R.color.yoru_on_accent_jade
+        val id = AppSettings.getThemeId(context)
+        fun c(resId: Int): Int = ContextCompat.getColor(context, resId)
+        return when (id) {
+            ThemeId.JADE -> Palette(
+                themeId = id,
+                background = c(R.color.jade_bg),
+                surface = c(R.color.jade_surface),
+                elevated = c(R.color.jade_elevated),
+                border = c(R.color.jade_border),
+                textPrimary = c(R.color.jade_text_primary),
+                textSecondary = c(R.color.jade_text_secondary),
+                disabledText = c(R.color.jade_disabled_text),
+                accent = c(R.color.jade_accent),
+                onAccent = c(R.color.jade_on_accent),
+                accentPressed = c(R.color.jade_accent_pressed),
+                error = c(R.color.jade_error),
+                overlay = c(R.color.jade_overlay),
+                noticeBackground = c(R.color.jade_notice_bg),
+                playerScrim = c(R.color.jade_player_scrim),
+                healthGreen = c(R.color.jade_health_green),
+                healthAmber = c(R.color.jade_health_amber),
+                healthRed = c(R.color.jade_health_red),
+                healthGray = c(R.color.jade_health_gray),
+            )
+            ThemeId.EMBER -> Palette(
+                themeId = id,
+                background = c(R.color.ember_bg),
+                surface = c(R.color.ember_surface),
+                elevated = c(R.color.ember_elevated),
+                border = c(R.color.ember_border),
+                textPrimary = c(R.color.ember_text_primary),
+                textSecondary = c(R.color.ember_text_secondary),
+                disabledText = c(R.color.ember_disabled_text),
+                accent = c(R.color.ember_accent),
+                onAccent = c(R.color.ember_on_accent),
+                accentPressed = c(R.color.ember_accent_pressed),
+                error = c(R.color.ember_error),
+                overlay = c(R.color.ember_overlay),
+                noticeBackground = c(R.color.ember_notice_bg),
+                playerScrim = c(R.color.ember_player_scrim),
+                healthGreen = c(R.color.ember_health_green),
+                healthAmber = c(R.color.ember_health_amber),
+                healthRed = c(R.color.ember_health_red),
+                healthGray = c(R.color.ember_health_gray),
+            )
+            ThemeId.PAPEL -> Palette(
+                themeId = id,
+                background = c(R.color.papel_bg),
+                surface = c(R.color.papel_surface),
+                elevated = c(R.color.papel_elevated),
+                border = c(R.color.papel_border),
+                textPrimary = c(R.color.papel_text_primary),
+                textSecondary = c(R.color.papel_text_secondary),
+                disabledText = c(R.color.papel_disabled_text),
+                accent = c(R.color.papel_accent),
+                onAccent = c(R.color.papel_on_accent),
+                accentPressed = c(R.color.papel_accent_pressed),
+                error = c(R.color.papel_error),
+                overlay = c(R.color.papel_overlay),
+                noticeBackground = c(R.color.papel_notice_bg),
+                playerScrim = c(R.color.papel_player_scrim),
+                healthGreen = c(R.color.papel_health_green),
+                healthAmber = c(R.color.papel_health_amber),
+                healthRed = c(R.color.papel_health_red),
+                healthGray = c(R.color.papel_health_gray),
+            )
         }
-        return Palette(
-            background = ContextCompat.getColor(themed, R.color.yoru_bg),
-            surface = ContextCompat.getColor(themed, R.color.yoru_surface),
-            border = ContextCompat.getColor(themed, R.color.yoru_border),
-            textPrimary = ContextCompat.getColor(themed, R.color.yoru_text_primary),
-            textSecondary = ContextCompat.getColor(themed, R.color.yoru_text_secondary),
-            error = ContextCompat.getColor(themed, R.color.yoru_error),
-            overlay = ContextCompat.getColor(themed, R.color.yoru_overlay),
-            noticeBackground = ContextCompat.getColor(themed, R.color.yoru_notice_bg),
-            accent = ContextCompat.getColor(themed, accentRes),
-            onAccent = ContextCompat.getColor(themed, onAccentRes),
-        )
     }
 
-    private fun paletteContext(context: Context): Context {
-        val dark = AppSettings.getThemeMode(context) == ThemeMode.DARK
-        val config = Configuration(context.resources.configuration)
-        val nightBits = if (dark) {
-            Configuration.UI_MODE_NIGHT_YES
-        } else {
-            Configuration.UI_MODE_NIGHT_NO
-        }
-        config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightBits
-        return context.createConfigurationContext(config)
+    fun healthColor(palette: Palette, status: SourceHealthStatus): Int = when (status) {
+        SourceHealthStatus.GREEN -> palette.healthGreen
+        SourceHealthStatus.AMBER -> palette.healthAmber
+        SourceHealthStatus.RED -> palette.healthRed
+        SourceHealthStatus.UNTESTED -> palette.healthGray
     }
 
     fun applySystemBars(activity: Activity, background: Int) {

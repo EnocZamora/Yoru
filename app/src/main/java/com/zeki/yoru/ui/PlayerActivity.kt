@@ -2,6 +2,7 @@ package com.zeki.yoru.ui
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
@@ -27,6 +28,7 @@ import com.zeki.yoru.core.HistoryMetadata
 import com.zeki.yoru.core.HistoryStorage
 import com.zeki.yoru.core.HttpClient
 import com.zeki.yoru.core.ServerResolver
+import com.zeki.yoru.core.ThemeId
 import com.zeki.yoru.core.VideoSource
 import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ActivityPlayerBinding
@@ -48,6 +50,7 @@ class PlayerActivity : AppCompatActivity() {
     private var lastSavedPosition: Long = -1L
     private var lastSavedDuration: Long = -1L
     private var completionRecorded: Boolean = false
+    private var appliedPaletteId: ThemeId? = null
 
     private val themeListener = AppSettings.ThemeChangeListener { applyThemeColors() }
 
@@ -201,11 +204,30 @@ class PlayerActivity : AppCompatActivity() {
     private fun applyThemeColors() {
         if (!::binding.isInitialized) return
         val palette = YoruTheme.palette(this)
+        if (appliedPaletteId == palette.themeId) return
+        appliedPaletteId = palette.themeId
         binding.root.setBackgroundColor(palette.background)
         binding.playerView.setShutterBackgroundColor(palette.background)
-        binding.playerTitle.setBackgroundColor(palette.overlay)
-        binding.playerTitle.setTextColor(palette.textPrimary)
-        binding.playerError.setTextColor(palette.error)
+        binding.playerTitle.setBackgroundColor(palette.playerScrim)
+        binding.playerTitle.setTextColor(
+            ColorStateList(
+                arrayOf(
+                    intArrayOf(-android.R.attr.state_enabled),
+                    intArrayOf(android.R.attr.state_pressed),
+                    intArrayOf(),
+                ),
+                intArrayOf(palette.disabledText, palette.onAccent, palette.textPrimary),
+            ),
+        )
+        binding.playerError.setTextColor(
+            ColorStateList(
+                arrayOf(
+                    intArrayOf(-android.R.attr.state_enabled),
+                    intArrayOf(),
+                ),
+                intArrayOf(palette.disabledText, palette.error),
+            ),
+        )
         YoruTheme.applySystemBars(this, palette.background)
     }
 

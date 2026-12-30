@@ -28,6 +28,17 @@ data class HttpProbeResult(
     val error: String?,
 )
 
+data class CompatFetchResult(
+    val httpCode: Int?,
+    val finalUrl: String?,
+    val contentType: String?,
+    val elapsedMs: Long,
+    val redirected: Boolean,
+    val blockedHint: Boolean,
+    val body: String?,
+    val error: String?,
+)
+
 /**
  * Cliente HTTP único de la app.
  * Timeouts cortos (12 s) pensados para redes móviles y cookies en memoria.
@@ -39,21 +50,36 @@ object HttpClient {
             "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
     private const val TIMEOUT_SECONDS = 12L
+    private const val COMPAT_TIMEOUT_SECONDS = 5L
+    private const val COMPAT_CALL_TIMEOUT_SECONDS = 9L
     private const val MAX_BYTES_RESPONSE = 8 * 1024 * 1024
     private const val PROBE_PREVIEW_BYTES = 4096L
+    private const val COMPAT_MAX_BODY_BYTES = 256 * 1024
 
+    /**
+     * Señales específicas de páginas de bloqueo/challenge. Evita términos
+     * genéricos como "captcha", "waf" o "enable javascript" que aparecen en
+     * páginas normales (scripts de terceros, formularios, <noscript>).
+     */
     private val BLOCK_BODY_HINTS = listOf(
         "just a moment",
+        "checking your browser before accessing",
         "cf-chl",
+        "cf-challenge",
         "challenge-platform",
-        "captcha",
-        "access denied",
+        "__cf_chl",
         "attention required",
+        "access denied",
         "request blocked",
-        "enable javascript",
-        "javascript is required",
-        "javascript disabled",
-        "waf",
+        "you have been blocked",
+        "ddos protection by",
+        "verify you are human",
+        "please complete the security check",
+        "captcha-delivery",
+        "px-captcha",
+        "incapsula incident",
+        "_incapsula_resource",
+        "sucuri website firewall",
     )
 
     private val cookieJar = MemoryCookieJar()
@@ -63,6 +89,14 @@ object HttpClient {
         .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .cookieJar(cookieJar)
+        .build()
+
+    /** Cliente acotado para la sonda manual de compatibilidad (no descarga cuerpos grandes). */
+    private val compatClient: OkHttpClient = client.newBuilder()
+        .callTimeout(COMPAT_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .connectTimeout(COMPAT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .readTimeout(COMPAT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .writeTimeout(COMPAT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .build()
 
     /**
@@ -241,12 +275,92 @@ object HttpClient {
     }
 
     /**
+     * Sonda HTTP acotada (timeouts cortos, cuerpo máximo 256 KiB) para la
+     * comprobación manual de compatibilidad. Cancela la llamada si la coroutine
+     * se cancela; nunca lanza excepciones de red.
+     */
+    suspend fun compatFetch(
+        url: String,
+        referer: String? = null,
+        userAgent: String = DEFAULT_UA,
+    ): CompatFetchResult {
+        val startedAt = System.currentTimeMillis()
+        return try {
+            val requestBuilder = Request.Builder()
+                .url(url)
+                .header("User-Agent", userAgent)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .get()
+            if (!referer.isNullOrBlank()) {
+                requestBuilder.header("Referer", referer)
+            }
+            executeOn(compatClient, requestBuilder.build()) { response ->
+                val body = readBoundedBody(response, COMPAT_MAX_BODY_BYTES)
+                val lower = body.lowercase(Locale.ROOT)
+                val server = response.header("Server").orEmpty().lowercase(Locale.ROOT)
+                val blocked = response.code == 403 ||
+                    response.code == 429 ||
+                    response.code == 503 ||
+                    response.header("cf-mitigated") != null ||
+                    (response.code >= 400 && server.contains("cloudflare")) ||
+                    BLOCK_BODY_HINTS.any { lower.contains(it) }
+                CompatFetchResult(
+                    httpCode = response.code,
+                    finalUrl = response.request.url.toString(),
+                    contentType = response.header("Content-Type"),
+                    elapsedMs = System.currentTimeMillis() - startedAt,
+                    redirected = response.priorResponse != null,
+                    blockedHint = blocked,
+                    body = body,
+                    error = if (response.isSuccessful) null else response.message.ifBlank { null },
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            CompatFetchResult(
+                httpCode = null,
+                finalUrl = null,
+                contentType = null,
+                elapsedMs = System.currentTimeMillis() - startedAt,
+                redirected = false,
+                blockedHint = false,
+                body = null,
+                error = e.message ?: e.javaClass.simpleName,
+            )
+        }
+    }
+
+    private fun readBoundedBody(response: Response, maxBytes: Int): String {
+        val body = response.body ?: return ""
+        val output = ByteArrayOutputStream(minOf(maxBytes, 16 * 1024))
+        val buffer = ByteArray(8 * 1024)
+        body.byteStream().use { input ->
+            var total = 0
+            while (total < maxBytes) {
+                val read = input.read(buffer, 0, minOf(buffer.size, maxBytes - total))
+                if (read < 0) break
+                output.write(buffer, 0, read)
+                total += read
+            }
+        }
+        return output.toString(Charsets.UTF_8.name())
+    }
+
+    /**
      * Ejecuta la llamada OkHttp en su dispatcher y la cancela si la coroutine
      * se cancela. La respuesta se cierra siempre tras transformar el body.
      */
     private suspend fun <T> execute(request: Request, transform: (Response) -> T): T =
+        executeOn(client, request, transform)
+
+    private suspend fun <T> executeOn(
+        httpClient: OkHttpClient,
+        request: Request,
+        transform: (Response) -> T,
+    ): T =
         suspendCancellableCoroutine { continuation ->
-            val call = client.newCall(request)
+            val call = httpClient.newCall(request)
             continuation.invokeOnCancellation { runCatching { call.cancel() } }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {

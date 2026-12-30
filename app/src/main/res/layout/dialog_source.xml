@@ -19,8 +19,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="@string/source_name_hint"
-            app:boxStrokeColor="@color/yoru_text_secondary"
-            app:hintTextColor="@color/yoru_text_secondary">
+            app:boxStrokeColor="@color/yoru_field_stroke"
+            app:hintTextColor="@color/yoru_field_hint">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/nameInput"
@@ -29,7 +29,8 @@
                 android:imeOptions="actionNext"
                 android:inputType="text"
                 android:maxLines="1"
-                android:textColor="@color/yoru_text_primary" />
+                android:textColor="@color/yoru_text_csl"
+                android:textColorHint="@color/yoru_field_hint" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.textfield.TextInputLayout
@@ -39,8 +40,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:hint="@string/source_base_url_hint"
-            app:boxStrokeColor="@color/yoru_text_secondary"
-            app:hintTextColor="@color/yoru_text_secondary">
+            app:boxStrokeColor="@color/yoru_field_stroke"
+            app:hintTextColor="@color/yoru_field_hint">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/baseUrlInput"
@@ -49,7 +50,8 @@
                 android:imeOptions="actionNext"
                 android:inputType="textUri"
                 android:maxLines="1"
-                android:textColor="@color/yoru_text_primary" />
+                android:textColor="@color/yoru_text_csl"
+                android:textColorHint="@color/yoru_field_hint" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.textfield.TextInputLayout
@@ -59,8 +61,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:hint="@string/source_search_template_optional_hint"
-            app:boxStrokeColor="@color/yoru_text_secondary"
-            app:hintTextColor="@color/yoru_text_secondary">
+            app:boxStrokeColor="@color/yoru_field_stroke"
+            app:hintTextColor="@color/yoru_field_hint">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/searchTemplateInput"
@@ -69,7 +71,8 @@
                 android:imeOptions="actionDone"
                 android:inputType="textUri"
                 android:maxLines="1"
-                android:textColor="@color/yoru_text_primary" />
+                android:textColor="@color/yoru_text_csl"
+                android:textColorHint="@color/yoru_field_hint" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <HorizontalScrollView
@@ -122,7 +125,7 @@
             android:layout_marginTop="10dp"
             android:lineSpacingMultiplier="1.15"
             android:text="@string/source_adapter_auto"
-            android:textColor="@color/yoru_text_secondary"
+            android:textColor="?attr/yoruTextSecondary"
             android:textSize="12sp" />
 
         <TextView
@@ -133,7 +136,7 @@
             android:ellipsize="end"
             android:lineSpacingMultiplier="1.15"
             android:maxLines="3"
-            android:textColor="@color/yoru_text_secondary"
+            android:textColor="?attr/yoruTextSecondary"
             android:textSize="12sp" />
 
         <TextView
@@ -149,9 +152,36 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:lineSpacingMultiplier="1.15"
-            android:textColor="@color/yoru_text_secondary"
+            android:textColor="?attr/yoruTextSecondary"
             android:textSize="12sp"
             android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/compatButton"
+            style="@style/YoruActionButton"
+            android:layout_width="match_parent"
+            android:layout_marginTop="10dp"
+            android:text="@string/source_check_compatibility" />
+
+        <TextView
+            android:id="@+id/compatHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:lineSpacingMultiplier="1.15"
+            android:text="@string/source_health_manual_only"
+            android:textColor="?attr/yoruTextSecondary"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/compatStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:lineSpacingMultiplier="1.15"
+            android:text="@string/source_health_untested"
+            android:textColor="?attr/yoruTextSecondary"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/advancedToggle"
@@ -164,7 +194,7 @@
             android:paddingTop="6dp"
             android:paddingBottom="6dp"
             android:text="@string/source_advanced_toggle"
-            android:textColor="@color/yoru_text_primary"
+            android:textColor="?attr/yoruTextPrimary"
             android:textSize="13sp" />
 
         <LinearLayout
@@ -180,8 +210,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:hint="@string/source_selector_results_hint"
-                app:boxStrokeColor="@color/yoru_text_secondary"
-                app:hintTextColor="@color/yoru_text_secondary">
+                app:boxStrokeColor="@color/yoru_field_stroke"
+                app:hintTextColor="@color/yoru_field_hint">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/resultSelectorInput"
@@ -189,7 +219,8 @@
                     android:layout_height="wrap_content"
                     android:inputType="text"
                     android:maxLines="1"
-                    android:textColor="@color/yoru_text_primary" />
+                    android:textColor="@color/yoru_text_csl"
+                    android:textColorHint="@color/yoru_field_hint" />
             </com.google.android.material.textfield.TextInputLayout>
 
             <com.google.android.material.textfield.TextInputLayout
@@ -198,8 +229,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:hint="@string/source_selector_episodes_hint"
-                app:boxStrokeColor="@color/yoru_text_secondary"
-                app:hintTextColor="@color/yoru_text_secondary">
+                app:boxStrokeColor="@color/yoru_field_stroke"
+                app:hintTextColor="@color/yoru_field_hint">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/episodeSelectorInput"
@@ -207,7 +238,8 @@
                     android:layout_height="wrap_content"
                     android:inputType="text"
                     android:maxLines="1"
-                    android:textColor="@color/yoru_text_primary" />
+                    android:textColor="@color/yoru_text_csl"
+                    android:textColorHint="@color/yoru_field_hint" />
             </com.google.android.material.textfield.TextInputLayout>
 
             <com.google.android.material.textfield.TextInputLayout
@@ -216,8 +248,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:hint="@string/source_selector_servers_hint"
-                app:boxStrokeColor="@color/yoru_text_secondary"
-                app:hintTextColor="@color/yoru_text_secondary">
+                app:boxStrokeColor="@color/yoru_field_stroke"
+                app:hintTextColor="@color/yoru_field_hint">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/serverSelectorInput"
@@ -225,7 +257,8 @@
                     android:layout_height="wrap_content"
                     android:inputType="text"
                     android:maxLines="1"
-                    android:textColor="@color/yoru_text_primary" />
+                    android:textColor="@color/yoru_text_csl"
+                    android:textColorHint="@color/yoru_field_hint" />
             </com.google.android.material.textfield.TextInputLayout>
 
             <com.google.android.material.textfield.TextInputLayout
@@ -234,8 +267,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:hint="@string/source_selector_pagination_hint"
-                app:boxStrokeColor="@color/yoru_text_secondary"
-                app:hintTextColor="@color/yoru_text_secondary">
+                app:boxStrokeColor="@color/yoru_field_stroke"
+                app:hintTextColor="@color/yoru_field_hint">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/paginationSelectorInput"
@@ -243,7 +276,8 @@
                     android:layout_height="wrap_content"
                     android:inputType="text"
                     android:maxLines="1"
-                    android:textColor="@color/yoru_text_primary" />
+                    android:textColor="@color/yoru_text_csl"
+                    android:textColorHint="@color/yoru_field_hint" />
             </com.google.android.material.textfield.TextInputLayout>
 
             <com.google.android.material.textfield.TextInputLayout
@@ -252,8 +286,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:hint="@string/source_custom_categories_hint"
-                app:boxStrokeColor="@color/yoru_text_secondary"
-                app:hintTextColor="@color/yoru_text_secondary">
+                app:boxStrokeColor="@color/yoru_field_stroke"
+                app:hintTextColor="@color/yoru_field_hint">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/customCategoriesInput"
@@ -261,7 +295,8 @@
                     android:layout_height="wrap_content"
                     android:inputType="textMultiLine"
                     android:maxLines="3"
-                    android:textColor="@color/yoru_text_primary" />
+                    android:textColor="@color/yoru_text_csl"
+                    android:textColorHint="@color/yoru_field_hint" />
             </com.google.android.material.textfield.TextInputLayout>
 
             <com.google.android.material.textfield.TextInputLayout
@@ -271,8 +306,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:hint="@string/source_detail_template_hint"
-                app:boxStrokeColor="@color/yoru_text_secondary"
-                app:hintTextColor="@color/yoru_text_secondary">
+                app:boxStrokeColor="@color/yoru_field_stroke"
+                app:hintTextColor="@color/yoru_field_hint">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/detailTemplateInput"
@@ -280,7 +315,8 @@
                     android:layout_height="wrap_content"
                     android:inputType="textUri"
                     android:maxLines="1"
-                    android:textColor="@color/yoru_text_primary" />
+                    android:textColor="@color/yoru_text_csl"
+                    android:textColorHint="@color/yoru_field_hint" />
             </com.google.android.material.textfield.TextInputLayout>
 
             <com.google.android.material.textfield.TextInputLayout
@@ -290,8 +326,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:hint="@string/source_episode_template_hint"
-                app:boxStrokeColor="@color/yoru_text_secondary"
-                app:hintTextColor="@color/yoru_text_secondary">
+                app:boxStrokeColor="@color/yoru_field_stroke"
+                app:hintTextColor="@color/yoru_field_hint">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/episodeTemplateInput"
@@ -299,7 +335,8 @@
                     android:layout_height="wrap_content"
                     android:inputType="textUri"
                     android:maxLines="1"
-                    android:textColor="@color/yoru_text_primary" />
+                    android:textColor="@color/yoru_text_csl"
+                    android:textColorHint="@color/yoru_field_hint" />
             </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
     </LinearLayout>

@@ -7,11 +7,11 @@
     android:layout_marginBottom="8dp"
     android:clickable="true"
     android:focusable="true"
-    app:cardBackgroundColor="@color/yoru_surface"
+    app:cardBackgroundColor="?attr/yoruSurface"
     app:cardCornerRadius="14dp"
     app:cardElevation="0dp"
-    app:rippleColor="@color/yoru_border"
-    app:strokeColor="@color/yoru_border"
+    app:rippleColor="?attr/yoruBorder"
+    app:strokeColor="?attr/yoruBorder"
     app:strokeWidth="1dp">
 
     <LinearLayout
@@ -36,7 +36,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/yoru_text_primary"
+                android:textColor="?attr/yoruTextPrimary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -47,8 +47,35 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <View
+                    android:id="@+id/sourceHealthDot"
+                    android:layout_width="8dp"
+                    android:layout_height="8dp"
+                    android:background="@drawable/bg_health_dot"
+                    android:backgroundTint="?attr/yoruHealthGray" />
+
+                <TextView
+                    android:id="@+id/sourceHealth"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/source_health_untested"
+                    android:textColor="?attr/yoruTextSecondary"
+                    android:textSize="11sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <com.google.android.material.switchmaterial.SwitchMaterial
@@ -56,7 +83,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:contentDescription="@string/toggle_source" />
+            android:contentDescription="@string/toggle_source"
+            app:thumbTint="@color/yoru_switch_thumb"
+            app:trackTint="@color/yoru_switch_track"
+            app:useMaterialThemeColors="false" />
 
         <ImageButton
             android:id="@+id/searchSourceButton"
@@ -67,7 +97,7 @@
             android:contentDescription="@string/search_source"
             android:padding="8dp"
             android:src="@android:drawable/ic_menu_search"
-            app:tint="@color/yoru_text_primary" />
+            app:tint="?attr/yoruTextPrimary" />
 
         <ImageButton
             android:id="@+id/deleteSourceButton"
@@ -79,7 +109,7 @@
             android:contentDescription="@string/delete_source"
             android:padding="8dp"
             android:src="@android:drawable/ic_menu_delete"
-            app:tint="@color/yoru_text_secondary" />
+            app:tint="?attr/yoruTextSecondary" />
     </LinearLayout>
 
 </com.google.android.material.card.MaterialCardView>

@@ -1,17 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <shape android:shape="rectangle">
+            <solid android:color="?attr/yoruSurface" />
+            <stroke
+                android:width="1dp"
+                android:color="?attr/yoruBorder" />
+            <corners android:radius="999dp" />
+        </shape>
+    </item>
     <item android:state_selected="true">
         <shape android:shape="rectangle">
             <solid android:color="?attr/yoruAccent" />
             <corners android:radius="999dp" />
         </shape>
     </item>
+    <item android:state_checked="true">
+        <shape android:shape="rectangle">
+            <solid android:color="?attr/yoruAccent" />
+            <corners android:radius="999dp" />
+        </shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <solid android:color="?attr/yoruAccentPressed" />
+            <corners android:radius="999dp" />
+        </shape>
+    </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/yoru_surface" />
+            <solid android:color="?attr/yoruSurface" />
             <stroke
                 android:width="1dp"
-                android:color="@color/yoru_border" />
+                android:color="?attr/yoruBorder" />
             <corners android:radius="999dp" />
         </shape>
     </item>

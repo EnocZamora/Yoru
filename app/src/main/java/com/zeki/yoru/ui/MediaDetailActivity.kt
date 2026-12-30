@@ -6,11 +6,13 @@ import android.content.res.ColorStateList
 import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -34,9 +36,13 @@ import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ActivityMediaDetailBinding
 import com.zeki.yoru.databinding.ItemEpisodeBinding
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 class MediaDetailActivity : AppCompatActivity() {
@@ -47,8 +53,11 @@ class MediaDetailActivity : AppCompatActivity() {
     private lateinit var episodeAdapter: EpisodeAdapter
     private lateinit var libraryStorage: LibraryStorage
     private lateinit var historyStorage: HistoryStorage
+    private var initJob: Job? = null
+    private var loadJob: Job? = null
     private var serversJob: Job? = null
     private var loadingDialog: AlertDialog? = null
+    private var libraryReady: Boolean = false
     private var mediaUrl: String = ""
     private var currentTitle: String = ""
     private var currentCoverUrl: String? = null
@@ -76,6 +85,7 @@ class MediaDetailActivity : AppCompatActivity() {
 
         binding = ActivityMediaDetailBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        YoruTheme.applySystemBars(this, YoruTheme.palette(this).background)
 
         libraryStorage = LibraryStorage(this)
         historyStorage = HistoryStorage(this)
@@ -89,13 +99,6 @@ class MediaDetailActivity : AppCompatActivity() {
         binding.detailHeader.text = initialTitle
         binding.mediaTitle.text = initialTitle
 
-        val storedEntry = libraryStorage.getAll().firstOrNull { it.mediaUrl == mediaUrl }
-        if (currentCoverUrl.isNullOrBlank()) {
-            currentCoverUrl = storedEntry?.coverUrl
-        }
-        isFavorite = storedEntry?.isFavorite == true
-        isWatchLater = storedEntry?.watchLater == true
-        isCompleted = storedEntry?.isCompleted == true
         binding.favoriteButton.setOnClickListener { toggleFavorite() }
         binding.watchLaterButton.setOnClickListener { toggleWatchLater() }
         binding.completedButton.setOnClickListener { toggleCompleted() }
@@ -105,7 +108,33 @@ class MediaDetailActivity : AppCompatActivity() {
         binding.episodesRecyclerView.layoutManager = LinearLayoutManager(this)
         binding.episodesRecyclerView.adapter = episodeAdapter
 
-        loadMediaInfo(args.mediaUrl)
+        initJob = lifecycleScope.launch {
+            val stored = withContext(Dispatchers.IO) {
+                currentCoroutineContext().ensureActive()
+                val storedSource = SourceStorage(this@MediaDetailActivity)
+                    .getSources()
+                    .firstOrNull { it.id == args.source.id }
+                currentCoroutineContext().ensureActive()
+                val storedEntry = libraryStorage.getAll().firstOrNull { it.mediaUrl == mediaUrl }
+                storedSource to storedEntry
+            }
+            if (isFinishing || isDestroyed) return@launch
+            val storedSource = stored.first
+            val storedEntry = stored.second
+            if (storedSource != null) {
+                source = storedSource
+                extractor = SourceResolver.createExtractor(source)
+            }
+            if (currentCoverUrl.isNullOrBlank()) {
+                currentCoverUrl = storedEntry?.coverUrl
+            }
+            isFavorite = storedEntry?.isFavorite == true
+            isWatchLater = storedEntry?.watchLater == true
+            isCompleted = storedEntry?.isCompleted == true
+            libraryReady = true
+            updateLibraryButtons()
+            loadMediaInfo(args.mediaUrl)
+        }
     }
 
     override fun onStart() {
@@ -122,6 +151,8 @@ class MediaDetailActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        initJob?.cancel()
+        loadJob?.cancel()
         serversJob?.cancel()
         loadingDialog?.let { dialog -> runCatching { if (dialog.isShowing) dialog.dismiss() } }
         loadingDialog = null
@@ -132,31 +163,33 @@ class MediaDetailActivity : AppCompatActivity() {
     }
 
     private fun loadMediaInfo(url: String) {
-        binding.detailProgress.fadeToggle(true, keepSpace = true)
-        binding.detailError.fadeOut()
-        binding.detailScrollView.fadeOut()
+        if (!::binding.isInitialized) return
+        loadJob?.cancel()
+        binding.detailProgress.visibility = View.VISIBLE
+        binding.detailError.isVisible = false
+        binding.detailScrollView.isVisible = false
 
-        lifecycleScope.launch {
+        loadJob = lifecycleScope.launch {
             try {
-                val info = extractor.getMediaInfo(url)
+                val info = withContext(Dispatchers.IO) { extractor.getMediaInfo(url) }
                 if (isFinishing || isDestroyed) return@launch
                 bindMediaInfo(info)
-                binding.detailScrollView.fadeIn()
+                binding.detailScrollView.isVisible = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (isFinishing || isDestroyed) return@launch
-                binding.detailScrollView.fadeOut()
+                binding.detailScrollView.isVisible = false
                 binding.detailError.text = getString(R.string.error_media, errorMessage(e))
-                binding.detailError.fadeIn()
-                binding.detailWebFallback.visibility = android.view.View.VISIBLE
+                binding.detailError.isVisible = true
+                binding.detailWebFallback.isVisible = true
                 AppSettings.setLastDiagnostic(
                     this@MediaDetailActivity,
                     getString(R.string.diag_media_load_failed),
                 )
             } finally {
                 if (isActive && !isFinishing && !isDestroyed) {
-                    binding.detailProgress.fadeToggle(false, keepSpace = true)
+                    binding.detailProgress.visibility = View.INVISIBLE
                 }
             }
         }
@@ -173,14 +206,24 @@ class MediaDetailActivity : AppCompatActivity() {
         binding.mediaSynopsis.text = info.synopsis?.trim()?.takeIf { it.isNotEmpty() }
             ?: getString(R.string.no_synopsis)
 
-        if (isFavorite) {
-            libraryStorage.setFavorite(mediaUrl, currentTitle, currentCoverUrl, source, true)
-        }
-        if (isWatchLater) {
-            libraryStorage.setWatchLater(mediaUrl, currentTitle, currentCoverUrl, source, true)
-        }
-        if (isCompleted) {
-            libraryStorage.setCompleted(mediaUrl, currentTitle, currentCoverUrl, source, true)
+        if (isFavorite || isWatchLater || isCompleted) {
+            val favorite = isFavorite
+            val watchLater = isWatchLater
+            val completed = isCompleted
+            val titleSnapshot = currentTitle
+            val coverSnapshot = currentCoverUrl
+            val sourceSnapshot = source
+            lifecycleScope.launch(Dispatchers.IO) {
+                if (favorite) {
+                    libraryStorage.setFavorite(mediaUrl, titleSnapshot, coverSnapshot, sourceSnapshot, true)
+                }
+                if (watchLater) {
+                    libraryStorage.setWatchLater(mediaUrl, titleSnapshot, coverSnapshot, sourceSnapshot, true)
+                }
+                if (completed) {
+                    libraryStorage.setCompleted(mediaUrl, titleSnapshot, coverSnapshot, sourceSnapshot, true)
+                }
+            }
         }
 
         CoverLoader.load(
@@ -192,37 +235,56 @@ class MediaDetailActivity : AppCompatActivity() {
         )
 
         episodeAdapter.submitList(info.episodes)
-        if (info.episodes.isEmpty()) {
-            binding.episodesEmpty.fadeIn()
-            binding.detailWebFallback.visibility = android.view.View.VISIBLE
-        } else {
-            binding.episodesEmpty.fadeOut()
-            binding.detailWebFallback.visibility = android.view.View.GONE
-        }
+        val noEpisodes = info.episodes.isEmpty()
+        binding.episodesEmpty.isVisible = noEpisodes
+        binding.detailWebFallback.isVisible = noEpisodes
     }
 
     private fun toggleFavorite() {
+        if (!libraryReady) return
         isFavorite = !isFavorite
-        libraryStorage.setFavorite(mediaUrl, currentTitle, currentCoverUrl, source, isFavorite)
         updateLibraryButtons()
+        val favorite = isFavorite
+        val title = currentTitle
+        val cover = currentCoverUrl
+        val currentSource = source
+        lifecycleScope.launch(Dispatchers.IO) {
+            libraryStorage.setFavorite(mediaUrl, title, cover, currentSource, favorite)
+        }
     }
 
     private fun toggleWatchLater() {
+        if (!libraryReady) return
         isWatchLater = !isWatchLater
-        libraryStorage.setWatchLater(mediaUrl, currentTitle, currentCoverUrl, source, isWatchLater)
         updateLibraryButtons()
+        val watchLater = isWatchLater
+        val title = currentTitle
+        val cover = currentCoverUrl
+        val currentSource = source
+        lifecycleScope.launch(Dispatchers.IO) {
+            libraryStorage.setWatchLater(mediaUrl, title, cover, currentSource, watchLater)
+        }
     }
 
     private fun toggleCompleted() {
+        if (!libraryReady) return
         isCompleted = !isCompleted
-        libraryStorage.setCompleted(mediaUrl, currentTitle, currentCoverUrl, source, isCompleted)
         if (isCompleted) {
             // Completado es estado de serie: deja de estar pendiente y no
             // duplica progreso pendiente en Historial de visualización.
             isWatchLater = false
-            historyStorage.removeViewingForMedia(mediaUrl)
         }
         updateLibraryButtons()
+        val completed = isCompleted
+        val title = currentTitle
+        val cover = currentCoverUrl
+        val currentSource = source
+        lifecycleScope.launch(Dispatchers.IO) {
+            libraryStorage.setCompleted(mediaUrl, title, cover, currentSource, completed)
+            if (completed) {
+                historyStorage.removeViewingForMedia(mediaUrl)
+            }
+        }
     }
 
     private fun updateLibraryButtons() {
@@ -414,6 +476,10 @@ class MediaDetailActivity : AppCompatActivity() {
                 val title = cleanSeoTitle(episode.title).ifBlank {
                     binding.mediaTitle.text?.toString().orEmpty()
                 }
+                val resumePositionMs = withContext(Dispatchers.IO) {
+                    historyStorage.getResumePositionMs(mediaUrl, episode.url)
+                }
+                if (isFinishing || isDestroyed) return@launch
                 startActivity(
                     PlayerActivity.newIntent(
                         context = this@MediaDetailActivity,
@@ -428,7 +494,7 @@ class MediaDetailActivity : AppCompatActivity() {
                         sourceName = source.name,
                         baseUrl = source.baseUrl,
                         searchPathTemplate = source.searchPathTemplate,
-                        startPositionMs = historyStorage.getResumePositionMs(mediaUrl, episode.url),
+                        startPositionMs = resumePositionMs,
                     ),
                 )
             }
@@ -546,9 +612,8 @@ class MediaDetailActivity : AppCompatActivity() {
         val title = extras.getStringExtra(EXTRA_TITLE).orEmpty()
         val coverUrl = extras.getStringExtra(EXTRA_COVER_URL)?.takeIf { it.isNotBlank() }
 
-        val storedSource = SourceStorage(this).getSources().firstOrNull { it.id == id }
         return DetailArgs(
-            source = storedSource ?: Source(
+            source = Source(
                 id = id,
                 name = name,
                 baseUrl = baseUrl,

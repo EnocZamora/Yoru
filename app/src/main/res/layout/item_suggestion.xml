@@ -18,7 +18,7 @@
         android:layout_height="18dp"
         android:importantForAccessibility="no"
         android:src="@drawable/ic_search"
-        app:tint="@color/yoru_text_secondary" />
+        app:tint="?attr/yoruTextSecondary" />
 
     <TextView
         android:id="@+id/suggestionText"
@@ -28,7 +28,7 @@
         android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="@color/yoru_text_primary"
+        android:textColor="?attr/yoruTextPrimary"
         android:textSize="15sp" />
 
     <TextView
@@ -37,6 +37,6 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="10dp"
         android:maxLines="1"
-        android:textColor="@color/yoru_text_secondary"
+        android:textColor="?attr/yoruTextSecondary"
         android:textSize="11sp" />
 </LinearLayout>

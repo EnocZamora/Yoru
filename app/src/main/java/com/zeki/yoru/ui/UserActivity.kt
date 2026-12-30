@@ -4,16 +4,22 @@ import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.lifecycleScope
 import com.zeki.yoru.R
 import com.zeki.yoru.core.AppSettings
 import com.zeki.yoru.core.CoverLoader
 import com.zeki.yoru.core.DataSaverMode
 import com.zeki.yoru.core.SourceStorage
-import com.zeki.yoru.core.ThemeAccent
-import com.zeki.yoru.core.ThemeMode
+import com.zeki.yoru.core.ThemeId
 import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ActivityUserBinding
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
@@ -25,8 +31,9 @@ class UserActivity : AppCompatActivity() {
     private lateinit var binding: ActivityUserBinding
     private lateinit var sourceStorage: SourceStorage
     private var appliedThemeSignature: String = ""
+    private var refreshJob: Job? = null
     private val themeListener = AppSettings.ThemeChangeListener {
-        if (::binding.isInitialized) {
+        if (::binding.isInitialized && AppSettings.themeSignature(this) != appliedThemeSignature) {
             binding.root.post { if (!isFinishing && !isDestroyed) recreate() }
         }
     }
@@ -38,6 +45,7 @@ class UserActivity : AppCompatActivity() {
         sourceStorage = SourceStorage(this)
         binding = ActivityUserBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        YoruTheme.applySystemBars(this, YoruTheme.palette(this).background)
 
         binding.backButton.setOnClickListener { finish() }
 
@@ -76,7 +84,6 @@ class UserActivity : AppCompatActivity() {
         setupCacheSection()
         setupTemplatesSection()
         setupDiagnosticSection()
-        binding.aboutVersion.text = getString(R.string.about_version, appVersionName())
         updateNetworkStatus()
     }
 
@@ -90,15 +97,15 @@ class UserActivity : AppCompatActivity() {
 
     override fun onStop() {
         AppSettings.removeThemeListener(themeListener)
+        refreshJob?.cancel()
+        refreshJob = null
         super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
         updateNetworkStatus()
-        updateCacheStats()
-        updateTemplatesSummary()
-        updateDiagnostic()
+        refreshHeavyInfo()
     }
 
     override fun onPause() {
@@ -112,44 +119,67 @@ class UserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        refreshJob?.cancel()
         if (::binding.isInitialized) {
             binding.dataSaverGroup.setOnCheckedChangeListener(null)
-            binding.themeModeGroup.setOnCheckedChangeListener(null)
-            binding.accentGroup.setOnCheckedChangeListener(null)
             binding.webViewStrictSwitch.setOnCheckedChangeListener(null)
         }
         super.onDestroy()
     }
 
-    private fun setupAppearance() {
-        val modeId = when (AppSettings.getThemeMode(this)) {
-            ThemeMode.DARK -> R.id.themeDark
-            ThemeMode.LIGHT -> R.id.themeLight
+    private fun refreshHeavyInfo() {
+        if (!::binding.isInitialized) return
+        refreshJob?.cancel()
+        refreshJob = lifecycleScope.launch {
+            try {
+                updateCacheStats()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudo leer la caché: ${e.message}")
+            }
+            try {
+                updateTemplatesSummary()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudo leer las plantillas: ${e.message}")
+            }
+            updateDiagnostic()
+            val version = try {
+                withContext(Dispatchers.IO) { appVersionName() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudo obtener la versión: ${e.message}")
+                "1.0.0"
+            }
+            if (::binding.isInitialized && !isFinishing && !isDestroyed) {
+                binding.aboutVersion.text = getString(R.string.about_version, version)
+            }
         }
-        binding.themeModeGroup.check(modeId)
-        binding.themeModeGroup.setOnCheckedChangeListener { _, id ->
-            AppSettings.setThemeMode(
-                this,
-                if (id == R.id.themeLight) ThemeMode.LIGHT else ThemeMode.DARK,
-            )
-        }
+    }
 
-        val accentId = when (AppSettings.getThemeAccent(this)) {
-            ThemeAccent.YORU -> R.id.accentYoru
-            ThemeAccent.AMBER -> R.id.accentAmber
-            ThemeAccent.JADE -> R.id.accentJade
-        }
-        binding.accentGroup.check(accentId)
-        binding.accentGroup.setOnCheckedChangeListener { _, id ->
-            AppSettings.setThemeAccent(
-                this,
-                when (id) {
-                    R.id.accentAmber -> ThemeAccent.AMBER
-                    R.id.accentJade -> ThemeAccent.JADE
-                    else -> ThemeAccent.YORU
-                },
-            )
-        }
+    private fun setupAppearance() {
+        val current = AppSettings.getThemeId(this)
+        applyThemeSelection(current)
+        binding.themeCardJade.setOnClickListener { selectTheme(ThemeId.JADE) }
+        binding.themeCardEmber.setOnClickListener { selectTheme(ThemeId.EMBER) }
+        binding.themeCardPapel.setOnClickListener { selectTheme(ThemeId.PAPEL) }
+    }
+
+    private fun selectTheme(themeId: ThemeId) {
+        applyThemeSelection(themeId)
+        AppSettings.setThemeId(this, themeId)
+    }
+
+    private fun applyThemeSelection(themeId: ThemeId) {
+        binding.themeCardJade.isSelected = themeId == ThemeId.JADE
+        binding.themeCardEmber.isSelected = themeId == ThemeId.EMBER
+        binding.themeCardPapel.isSelected = themeId == ThemeId.PAPEL
+        binding.themeCheckJade.isVisible = themeId == ThemeId.JADE
+        binding.themeCheckEmber.isVisible = themeId == ThemeId.EMBER
+        binding.themeCheckPapel.isVisible = themeId == ThemeId.PAPEL
     }
 
     private fun setupWebViewStrict() {
@@ -160,16 +190,31 @@ class UserActivity : AppCompatActivity() {
     }
 
     private fun setupCacheSection() {
-        updateCacheStats()
         binding.clearCoverCacheButton.setOnClickListener {
-            CoverLoader.clearCache(this)
-            updateCacheStats()
-            Toast.makeText(this, R.string.cache_cleared, Toast.LENGTH_SHORT).show()
+            val button = binding.clearCoverCacheButton
+            if (!button.isEnabled) return@setOnClickListener
+            button.isEnabled = false
+            lifecycleScope.launch {
+                try {
+                    CoverLoader.clearCache(this@UserActivity)
+                    updateCacheStats()
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this@UserActivity, R.string.cache_cleared, Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "No se pudo vaciar la caché: ${e.message}")
+                } finally {
+                    if (::binding.isInitialized) binding.clearCoverCacheButton.isEnabled = true
+                }
+            }
         }
     }
 
-    private fun updateCacheStats() {
+    private suspend fun updateCacheStats() {
         val stats = CoverLoader.cacheStats(this)
+        if (!::binding.isInitialized || isFinishing || isDestroyed) return
         val memoryMb = String.format(Locale.US, "%.1f", stats.memoryBytes / (1024f * 1024f))
         val diskMb = String.format(Locale.US, "%.1f", stats.diskBytes / (1024f * 1024f))
         binding.coverCacheStats.text = getString(
@@ -181,26 +226,48 @@ class UserActivity : AppCompatActivity() {
     }
 
     private fun setupTemplatesSection() {
-        updateTemplatesSummary()
         binding.resetTemplatesButton.setOnClickListener {
-            val changed = sourceStorage.clearOptionalTemplates()
-            updateTemplatesSummary()
-            val message = if (changed > 0) {
-                getString(R.string.templates_reset_done, changed)
-            } else {
-                getString(R.string.templates_reset_none)
+            val button = binding.resetTemplatesButton
+            if (!button.isEnabled) return@setOnClickListener
+            button.isEnabled = false
+            lifecycleScope.launch {
+                try {
+                    val changed = withContext(Dispatchers.IO) {
+                        sourceStorage.clearOptionalTemplates()
+                    }
+                    updateTemplatesSummary()
+                    val message = if (changed > 0) {
+                        getString(R.string.templates_reset_done, changed)
+                    } else {
+                        getString(R.string.templates_reset_none)
+                    }
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this@UserActivity, message, Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "No se pudieron limpiar las plantillas: ${e.message}")
+                } finally {
+                    if (::binding.isInitialized) binding.resetTemplatesButton.isEnabled = true
+                }
             }
-            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun updateTemplatesSummary() {
-        val sources = sourceStorage.getSources()
-        val withDetail = sources.count { it.extractorConfig.detailTemplate.isNotBlank() }
-        val withEpisode = sources.count { it.extractorConfig.episodeTemplate.isNotBlank() }
+    private suspend fun updateTemplatesSummary() {
+        val (total, withDetail, withEpisode) = withContext(Dispatchers.IO) {
+            val sources = sourceStorage.getSources()
+            Triple(
+                sources.size,
+                sources.count { it.extractorConfig.detailTemplate.isNotBlank() },
+                sources.count { it.extractorConfig.episodeTemplate.isNotBlank() },
+            )
+        }
+        if (!::binding.isInitialized || isFinishing || isDestroyed) return
         binding.templatesSummary.text = getString(
             R.string.templates_summary_format,
-            sources.size,
+            total,
             withDetail,
             withEpisode,
         )
@@ -215,6 +282,7 @@ class UserActivity : AppCompatActivity() {
     }
 
     private fun updateDiagnostic() {
+        if (!::binding.isInitialized) return
         val reason = AppSettings.getLastDiagnostic(this)
         binding.lastDiagnosticText.text = reason.ifBlank { getString(R.string.diagnostic_none) }
     }

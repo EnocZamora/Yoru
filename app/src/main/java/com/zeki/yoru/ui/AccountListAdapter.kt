@@ -7,9 +7,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.zeki.yoru.R
 import com.zeki.yoru.core.CoverLoader
-import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ItemAccountEntryBinding
 import kotlinx.coroutines.CoroutineScope
 
@@ -72,17 +70,27 @@ class AccountListAdapter(
         private val binding: ItemAccountEntryBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        private var boundItem: AccountItem? = null
+
+        init {
+            binding.root.setOnClickListener {
+                val item = boundItem ?: return@setOnClickListener
+                if (item.clickable) item.onClick?.invoke()
+            }
+        }
+
         fun bind(item: AccountItem, scope: CoroutineScope) {
-            binding.accountTitle.text = item.title
+            boundItem = item
+            if (binding.accountTitle.text.toString() != item.title) {
+                binding.accountTitle.text = item.title
+            }
             setOptionalText(binding.accountSubtitle, item.subtitle)
             setOptionalText(binding.accountMeta, item.meta)
             bindBadge(item)
 
             if (item.coverUrl.isNullOrBlank()) {
                 CoverLoader.cancel(binding.accountCover)
-                binding.accountCover.visibility = View.GONE
             } else {
-                binding.accountCover.visibility = View.VISIBLE
                 CoverLoader.load(
                     context = binding.root.context,
                     imageView = binding.accountCover,
@@ -92,33 +100,28 @@ class AccountListAdapter(
                 )
             }
 
-            binding.accountChevron.visibility = if (item.clickable) View.VISIBLE else View.GONE
-            if (item.clickable && item.onClick != null) {
-                binding.root.setOnClickListener { item.onClick.invoke() }
-                binding.root.isClickable = true
-                binding.root.isFocusable = true
-            } else {
-                binding.root.setOnClickListener(null)
-                binding.root.isClickable = false
-                binding.root.isFocusable = false
-            }
+            binding.accountChevron.alpha = if (item.clickable) 1f else 0f
+            val clickable = item.clickable && item.onClick != null
+            if (binding.root.isClickable != clickable) binding.root.isClickable = clickable
+            if (binding.root.isFocusable != clickable) binding.root.isFocusable = clickable
         }
 
         private fun bindBadge(item: AccountItem) {
-            val badge = item.badge
-            if (badge.isNullOrBlank()) {
-                binding.accountBadge.visibility = View.GONE
+            val badge = item.badge?.takeIf { it.isNotBlank() }
+            if (badge == null) {
+                if (binding.accountBadge.visibility != View.GONE) {
+                    binding.accountBadge.visibility = View.GONE
+                }
                 return
             }
-            val palette = YoruTheme.palette(binding.root.context)
-            binding.accountBadge.text = badge
-            binding.accountBadge.visibility = View.VISIBLE
-            if (item.badgeEmphasized) {
-                binding.accountBadge.setBackgroundResource(R.drawable.bg_badge_solid)
-                binding.accountBadge.setTextColor(palette.onAccent)
-            } else {
-                binding.accountBadge.setBackgroundResource(R.drawable.bg_badge_outline)
-                binding.accountBadge.setTextColor(palette.textSecondary)
+            if (binding.accountBadge.text.toString() != badge) {
+                binding.accountBadge.text = badge
+            }
+            if (binding.accountBadge.isSelected != item.badgeEmphasized) {
+                binding.accountBadge.isSelected = item.badgeEmphasized
+            }
+            if (binding.accountBadge.visibility != View.VISIBLE) {
+                binding.accountBadge.visibility = View.VISIBLE
             }
         }
 
@@ -127,11 +130,12 @@ class AccountListAdapter(
         }
 
         private fun setOptionalText(view: TextView, text: String?) {
-            if (text.isNullOrBlank()) {
-                view.visibility = View.GONE
+            val normalized = text?.takeIf { it.isNotBlank() }
+            if (normalized == null) {
+                if (view.visibility != View.GONE) view.visibility = View.GONE
             } else {
-                view.text = text
-                view.visibility = View.VISIBLE
+                if (view.text.toString() != normalized) view.text = normalized
+                if (view.visibility != View.VISIBLE) view.visibility = View.VISIBLE
             }
         }
     }

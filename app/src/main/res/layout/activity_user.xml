@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/yoru_bg"
+    android:background="?attr/yoruBg"
     android:orientation="vertical">
 
     <LinearLayout
@@ -23,7 +23,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/back"
             android:src="@drawable/ic_arrow_back"
-            app:tint="@color/yoru_text_primary" />
+            app:tint="?attr/yoruTextPrimary" />
 
         <TextView
             android:layout_width="0dp"
@@ -33,7 +33,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/user_title"
-            android:textColor="@color/yoru_text_primary"
+            android:textColor="?attr/yoruTextPrimary"
             android:textSize="16sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -76,7 +76,7 @@
                     android:gravity="center"
                     android:maxLines="2"
                     android:text="@string/user_guest"
-                    android:textColor="@color/yoru_text_primary"
+                    android:textColor="?attr/yoruTextPrimary"
                     android:textSize="20sp"
                     android:textStyle="bold" />
 
@@ -87,7 +87,7 @@
                     android:gravity="center"
                     android:lineSpacingMultiplier="1.15"
                     android:text="@string/user_subtitle"
-                    android:textColor="@color/yoru_text_secondary"
+                    android:textColor="?attr/yoruTextSecondary"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -97,7 +97,7 @@
                 android:layout_marginTop="26dp"
                 android:letterSpacing="0.08"
                 android:text="@string/user_label_title"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="12sp" />
 
             <EditText
@@ -115,8 +115,8 @@
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
                 android:singleLine="true"
-                android:textColor="@color/yoru_text_primary"
-                android:textColorHint="@color/yoru_text_secondary"
+                android:textColor="@color/yoru_text_csl"
+                android:textColorHint="@color/yoru_field_hint"
                 android:textSize="15sp" />
 
             <TextView
@@ -125,7 +125,7 @@
                 android:layout_marginTop="28dp"
                 android:letterSpacing="0.08"
                 android:text="@string/library_title"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="12sp" />
 
             <com.google.android.material.card.MaterialCardView
@@ -135,11 +135,11 @@
                 android:layout_marginTop="8dp"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardBackgroundColor="@color/yoru_surface"
+                app:cardBackgroundColor="?attr/yoruSurface"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="0dp"
-                app:rippleColor="@color/yoru_border"
-                app:strokeColor="@color/yoru_border"
+                app:rippleColor="?attr/yoruBorder"
+                app:strokeColor="?attr/yoruBorder"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -159,7 +159,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/filter_favorites"
-                            android:textColor="@color/yoru_text_primary"
+                            android:textColor="?attr/yoruTextPrimary"
                             android:textSize="15sp"
                             android:textStyle="bold" />
 
@@ -168,7 +168,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
                             android:text="@string/module_favorites_desc"
-                            android:textColor="@color/yoru_text_secondary"
+                            android:textColor="?attr/yoruTextSecondary"
                             android:textSize="12sp" />
                     </LinearLayout>
 
@@ -177,7 +177,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="10dp"
                         android:text="›"
-                        android:textColor="@color/yoru_text_secondary"
+                        android:textColor="?attr/yoruTextSecondary"
                         android:textSize="20sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -189,11 +189,11 @@
                 android:layout_marginTop="10dp"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardBackgroundColor="@color/yoru_surface"
+                app:cardBackgroundColor="?attr/yoruSurface"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="0dp"
-                app:rippleColor="@color/yoru_border"
-                app:strokeColor="@color/yoru_border"
+                app:rippleColor="?attr/yoruBorder"
+                app:strokeColor="?attr/yoruBorder"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -213,7 +213,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/filter_watch_later"
-                            android:textColor="@color/yoru_text_primary"
+                            android:textColor="?attr/yoruTextPrimary"
                             android:textSize="15sp"
                             android:textStyle="bold" />
 
@@ -222,7 +222,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
                             android:text="@string/module_watch_later_desc"
-                            android:textColor="@color/yoru_text_secondary"
+                            android:textColor="?attr/yoruTextSecondary"
                             android:textSize="12sp" />
                     </LinearLayout>
 
@@ -231,7 +231,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="10dp"
                         android:text="›"
-                        android:textColor="@color/yoru_text_secondary"
+                        android:textColor="?attr/yoruTextSecondary"
                         android:textSize="20sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -243,11 +243,11 @@
                 android:layout_marginTop="10dp"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardBackgroundColor="@color/yoru_surface"
+                app:cardBackgroundColor="?attr/yoruSurface"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="0dp"
-                app:rippleColor="@color/yoru_border"
-                app:strokeColor="@color/yoru_border"
+                app:rippleColor="?attr/yoruBorder"
+                app:strokeColor="?attr/yoruBorder"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -267,7 +267,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/module_completed_title"
-                            android:textColor="@color/yoru_text_primary"
+                            android:textColor="?attr/yoruTextPrimary"
                             android:textSize="15sp"
                             android:textStyle="bold" />
 
@@ -276,7 +276,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
                             android:text="@string/module_completed_desc"
-                            android:textColor="@color/yoru_text_secondary"
+                            android:textColor="?attr/yoruTextSecondary"
                             android:textSize="12sp" />
                     </LinearLayout>
 
@@ -285,7 +285,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="10dp"
                         android:text="›"
-                        android:textColor="@color/yoru_text_secondary"
+                        android:textColor="?attr/yoruTextSecondary"
                         android:textSize="20sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -296,7 +296,7 @@
                 android:layout_marginTop="28dp"
                 android:letterSpacing="0.08"
                 android:text="@string/section_activity"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="12sp" />
 
             <com.google.android.material.card.MaterialCardView
@@ -306,11 +306,11 @@
                 android:layout_marginTop="8dp"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardBackgroundColor="@color/yoru_surface"
+                app:cardBackgroundColor="?attr/yoruSurface"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="0dp"
-                app:rippleColor="@color/yoru_border"
-                app:strokeColor="@color/yoru_border"
+                app:rippleColor="?attr/yoruBorder"
+                app:strokeColor="?attr/yoruBorder"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -330,7 +330,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/history_viewing_title"
-                            android:textColor="@color/yoru_text_primary"
+                            android:textColor="?attr/yoruTextPrimary"
                             android:textSize="15sp"
                             android:textStyle="bold" />
 
@@ -339,7 +339,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
                             android:text="@string/module_viewing_desc"
-                            android:textColor="@color/yoru_text_secondary"
+                            android:textColor="?attr/yoruTextSecondary"
                             android:textSize="12sp" />
                     </LinearLayout>
 
@@ -348,7 +348,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="10dp"
                         android:text="›"
-                        android:textColor="@color/yoru_text_secondary"
+                        android:textColor="?attr/yoruTextSecondary"
                         android:textSize="20sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -360,11 +360,11 @@
                 android:layout_marginTop="10dp"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardBackgroundColor="@color/yoru_surface"
+                app:cardBackgroundColor="?attr/yoruSurface"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="0dp"
-                app:rippleColor="@color/yoru_border"
-                app:strokeColor="@color/yoru_border"
+                app:rippleColor="?attr/yoruBorder"
+                app:strokeColor="?attr/yoruBorder"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -384,7 +384,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/history_watched_title"
-                            android:textColor="@color/yoru_text_primary"
+                            android:textColor="?attr/yoruTextPrimary"
                             android:textSize="15sp"
                             android:textStyle="bold" />
 
@@ -393,7 +393,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
                             android:text="@string/module_watched_desc"
-                            android:textColor="@color/yoru_text_secondary"
+                            android:textColor="?attr/yoruTextSecondary"
                             android:textSize="12sp" />
                     </LinearLayout>
 
@@ -402,7 +402,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="10dp"
                         android:text="›"
-                        android:textColor="@color/yoru_text_secondary"
+                        android:textColor="?attr/yoruTextSecondary"
                         android:textSize="20sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -414,11 +414,11 @@
                 android:layout_marginTop="10dp"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardBackgroundColor="@color/yoru_surface"
+                app:cardBackgroundColor="?attr/yoruSurface"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="0dp"
-                app:rippleColor="@color/yoru_border"
-                app:strokeColor="@color/yoru_border"
+                app:rippleColor="?attr/yoruBorder"
+                app:strokeColor="?attr/yoruBorder"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -438,7 +438,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/history_search_title"
-                            android:textColor="@color/yoru_text_primary"
+                            android:textColor="?attr/yoruTextPrimary"
                             android:textSize="15sp"
                             android:textStyle="bold" />
 
@@ -447,7 +447,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
                             android:text="@string/module_search_desc"
-                            android:textColor="@color/yoru_text_secondary"
+                            android:textColor="?attr/yoruTextSecondary"
                             android:textSize="12sp" />
                     </LinearLayout>
 
@@ -456,7 +456,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="10dp"
                         android:text="›"
-                        android:textColor="@color/yoru_text_secondary"
+                        android:textColor="?attr/yoruTextSecondary"
                         android:textSize="20sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -467,82 +467,305 @@
                 android:layout_marginTop="28dp"
                 android:letterSpacing="0.08"
                 android:text="@string/appearance_title"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="12sp" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="@string/theme_mode_title"
-                android:textColor="@color/yoru_text_primary"
+                android:text="@string/theme_selector_title"
+                android:textColor="?attr/yoruTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
-
-            <RadioGroup
-                android:id="@+id/themeModeGroup"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="vertical">
-
-                <RadioButton
-                    android:id="@+id/themeDark"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/theme_dark_yoru"
-                    android:textColor="@color/yoru_text_primary"
-                    android:textSize="14sp" />
-
-                <RadioButton
-                    android:id="@+id/themeLight"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/theme_light_sober"
-                    android:textColor="@color/yoru_text_primary"
-                    android:textSize="14sp" />
-            </RadioGroup>
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/theme_accent_title"
-                android:textColor="@color/yoru_text_primary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:layout_marginTop="3dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/theme_selector_desc"
+                android:textColor="?attr/yoruTextSecondary"
+                android:textSize="12sp" />
 
-            <RadioGroup
-                android:id="@+id/accentGroup"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="vertical">
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/themeCardJade"
+                style="@style/YoruThemeCard"
+                android:layout_marginTop="8dp">
 
-                <RadioButton
-                    android:id="@+id/accentYoru"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/theme_accent_yoru"
-                    android:textColor="@color/yoru_text_primary"
-                    android:textSize="14sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="12dp">
 
-                <RadioButton
-                    android:id="@+id/accentAmber"
+                    <FrameLayout
+                        android:layout_width="96dp"
+                        android:layout_height="72dp"
+                        android:background="@drawable/bg_preview_swatch"
+                        android:backgroundTint="@color/jade_bg">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="6dp"
+                            android:layout_marginEnd="8dp"
+                            android:text="@string/theme_preview_text"
+                            android:textColor="@color/jade_text_primary"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <View
+                            android:layout_width="42dp"
+                            android:layout_height="28dp"
+                            android:layout_gravity="bottom|start"
+                            android:layout_marginStart="6dp"
+                            android:layout_marginBottom="6dp"
+                            android:background="@drawable/bg_preview_swatch"
+                            android:backgroundTint="@color/jade_surface" />
+
+                        <TextView
+                            android:layout_width="36dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="bottom|end"
+                            android:layout_marginEnd="6dp"
+                            android:layout_marginBottom="8dp"
+                            android:background="@drawable/bg_preview_pill"
+                            android:backgroundTint="@color/jade_accent"
+                            android:gravity="center"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:text="@string/theme_preview_button"
+                            android:textColor="@color/jade_on_accent"
+                            android:textSize="9sp"
+                            android:textStyle="bold" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/theme_jade_title"
+                            android:textColor="?attr/yoruTextPrimary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="@string/theme_jade_desc"
+                            android:textColor="?attr/yoruTextSecondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/themeCheckJade"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:contentDescription="@string/theme_preview_selected"
+                        android:text="✓"
+                        android:textColor="?attr/yoruAccent"
+                        android:textSize="18sp"
+                        android:textStyle="bold"
+                        android:visibility="invisible" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/themeCardEmber"
+                style="@style/YoruThemeCard"
+                android:layout_marginTop="10dp">
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/theme_accent_amber"
-                    android:textColor="@color/yoru_text_primary"
-                    android:textSize="14sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="12dp">
 
-                <RadioButton
-                    android:id="@+id/accentJade"
+                    <FrameLayout
+                        android:layout_width="96dp"
+                        android:layout_height="72dp"
+                        android:background="@drawable/bg_preview_swatch"
+                        android:backgroundTint="@color/ember_bg">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="6dp"
+                            android:layout_marginEnd="8dp"
+                            android:text="@string/theme_preview_text"
+                            android:textColor="@color/ember_text_primary"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <View
+                            android:layout_width="42dp"
+                            android:layout_height="28dp"
+                            android:layout_gravity="bottom|start"
+                            android:layout_marginStart="6dp"
+                            android:layout_marginBottom="6dp"
+                            android:background="@drawable/bg_preview_swatch"
+                            android:backgroundTint="@color/ember_surface" />
+
+                        <TextView
+                            android:layout_width="36dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="bottom|end"
+                            android:layout_marginEnd="6dp"
+                            android:layout_marginBottom="8dp"
+                            android:background="@drawable/bg_preview_pill"
+                            android:backgroundTint="@color/ember_accent"
+                            android:gravity="center"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:text="@string/theme_preview_button"
+                            android:textColor="@color/ember_on_accent"
+                            android:textSize="9sp"
+                            android:textStyle="bold" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/theme_ember_title"
+                            android:textColor="?attr/yoruTextPrimary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="@string/theme_ember_desc"
+                            android:textColor="?attr/yoruTextSecondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/themeCheckEmber"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:contentDescription="@string/theme_preview_selected"
+                        android:text="✓"
+                        android:textColor="?attr/yoruAccent"
+                        android:textSize="18sp"
+                        android:textStyle="bold"
+                        android:visibility="invisible" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/themeCardPapel"
+                style="@style/YoruThemeCard"
+                android:layout_marginTop="10dp">
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/theme_accent_jade"
-                    android:textColor="@color/yoru_text_primary"
-                    android:textSize="14sp" />
-            </RadioGroup>
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="12dp">
+
+                    <FrameLayout
+                        android:layout_width="96dp"
+                        android:layout_height="72dp"
+                        android:background="@drawable/bg_preview_swatch"
+                        android:backgroundTint="@color/papel_bg">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="top|end"
+                            android:layout_marginTop="6dp"
+                            android:layout_marginEnd="8dp"
+                            android:text="@string/theme_preview_text"
+                            android:textColor="@color/papel_text_primary"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <View
+                            android:layout_width="42dp"
+                            android:layout_height="28dp"
+                            android:layout_gravity="bottom|start"
+                            android:layout_marginStart="6dp"
+                            android:layout_marginBottom="6dp"
+                            android:background="@drawable/bg_preview_swatch"
+                            android:backgroundTint="@color/papel_surface" />
+
+                        <TextView
+                            android:layout_width="36dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="bottom|end"
+                            android:layout_marginEnd="6dp"
+                            android:layout_marginBottom="8dp"
+                            android:background="@drawable/bg_preview_pill"
+                            android:backgroundTint="@color/papel_accent"
+                            android:gravity="center"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:text="@string/theme_preview_button"
+                            android:textColor="@color/papel_on_accent"
+                            android:textSize="9sp"
+                            android:textStyle="bold" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/theme_papel_title"
+                            android:textColor="?attr/yoruTextPrimary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="@string/theme_papel_desc"
+                            android:textColor="?attr/yoruTextSecondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/themeCheckPapel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:contentDescription="@string/theme_preview_selected"
+                        android:text="✓"
+                        android:textColor="?attr/yoruAccent"
+                        android:textSize="18sp"
+                        android:textStyle="bold"
+                        android:visibility="invisible" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
             <TextView
                 android:layout_width="match_parent"
@@ -550,7 +773,7 @@
                 android:layout_marginTop="28dp"
                 android:letterSpacing="0.08"
                 android:text="@string/data_saver_title"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="12sp" />
 
             <TextView
@@ -559,7 +782,7 @@
                 android:layout_marginTop="6dp"
                 android:lineSpacingMultiplier="1.15"
                 android:text="@string/data_saver_description"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="12sp" />
 
             <TextView
@@ -568,7 +791,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingMultiplier="1.15"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="12sp" />
 
             <RadioGroup
@@ -582,34 +805,39 @@
                     android:id="@+id/saverOff"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:buttonTint="@color/yoru_control_tint"
                     android:text="@string/data_saver_off"
-                    android:textColor="@color/yoru_text_primary"
+                    android:textColor="@color/yoru_text_csl"
                     android:textSize="14sp" />
 
                 <RadioButton
                     android:id="@+id/saverCellular"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:buttonTint="@color/yoru_control_tint"
                     android:text="@string/data_saver_cellular"
-                    android:textColor="@color/yoru_text_primary"
+                    android:textColor="@color/yoru_text_csl"
                     android:textSize="14sp" />
 
                 <RadioButton
                     android:id="@+id/saverAlways"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:buttonTint="@color/yoru_control_tint"
                     android:text="@string/data_saver_always"
-                    android:textColor="@color/yoru_text_primary"
+                    android:textColor="@color/yoru_text_csl"
                     android:textSize="14sp" />
             </RadioGroup>
 
             <com.google.android.material.switchmaterial.SwitchMaterial
                 android:id="@+id/webViewStrictSwitch"
+                app:thumbTint="@color/yoru_switch_thumb"
+                app:trackTint="@color/yoru_switch_track"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:text="@string/webview_strict_label"
-                android:textColor="@color/yoru_text_primary"
+                android:textColor="@color/yoru_text_csl"
                 android:textSize="14sp" />
 
             <TextView
@@ -618,7 +846,7 @@
                 android:layout_marginTop="4dp"
                 android:lineSpacingMultiplier="1.15"
                 android:text="@string/webview_strict_description"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="12sp" />
 
             <TextView
@@ -627,7 +855,7 @@
                 android:layout_marginTop="28dp"
                 android:letterSpacing="0.08"
                 android:text="@string/cache_title"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="12sp" />
 
             <TextView
@@ -636,7 +864,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:lineSpacingMultiplier="1.15"
-                android:textColor="@color/yoru_text_primary"
+                android:textColor="?attr/yoruTextPrimary"
                 android:textSize="14sp" />
 
             <TextView
@@ -652,7 +880,7 @@
                 android:layout_marginTop="28dp"
                 android:letterSpacing="0.08"
                 android:text="@string/templates_title"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="12sp" />
 
             <TextView
@@ -661,7 +889,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:lineSpacingMultiplier="1.15"
-                android:textColor="@color/yoru_text_primary"
+                android:textColor="?attr/yoruTextPrimary"
                 android:textSize="14sp" />
 
             <TextView
@@ -677,7 +905,7 @@
                 android:layout_marginTop="28dp"
                 android:letterSpacing="0.08"
                 android:text="@string/diagnostic_title"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="12sp" />
 
             <TextView
@@ -686,7 +914,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:lineSpacingMultiplier="1.15"
-                android:textColor="@color/yoru_text_primary"
+                android:textColor="?attr/yoruTextPrimary"
                 android:textSize="13sp" />
 
             <TextView
@@ -709,7 +937,7 @@
                     android:layout_height="wrap_content"
                     android:letterSpacing="0.08"
                     android:text="@string/about_title"
-                    android:textColor="@color/yoru_text_secondary"
+                    android:textColor="?attr/yoruTextSecondary"
                     android:textSize="11sp" />
 
                 <TextView
@@ -718,7 +946,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:text="@string/app_name"
-                    android:textColor="@color/yoru_text_primary"
+                    android:textColor="?attr/yoruTextPrimary"
                     android:textSize="18sp"
                     android:textStyle="bold" />
 
@@ -727,7 +955,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:text="@string/about_creator"
-                    android:textColor="@color/yoru_text_primary"
+                    android:textColor="?attr/yoruTextPrimary"
                     android:textSize="14sp" />
 
                 <TextView
@@ -735,21 +963,21 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:text="@string/about_message"
-                    android:textColor="@color/yoru_text_secondary"
+                    android:textColor="?attr/yoruTextSecondary"
                     android:textSize="14sp" />
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginTop="16dp"
-                    android:background="@color/yoru_border" />
+                    android:background="?attr/yoruBorder" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:text="@string/legal_title"
-                    android:textColor="@color/yoru_text_primary"
+                    android:textColor="?attr/yoruTextPrimary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -760,7 +988,7 @@
                     android:layout_marginTop="6dp"
                     android:lineSpacingMultiplier="1.2"
                     android:text="@string/legal_disclaimer"
-                    android:textColor="@color/yoru_text_secondary"
+                    android:textColor="?attr/yoruTextSecondary"
                     android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>

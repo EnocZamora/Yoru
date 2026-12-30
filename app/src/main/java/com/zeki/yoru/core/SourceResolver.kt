@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.jsoup.Jsoup
 import java.text.Normalizer
 import java.util.Locale
 
@@ -20,6 +21,14 @@ data class SourceTestResult(
     val possibleBlock: Boolean,
     val elapsedMs: Long,
     val message: String,
+)
+
+data class SourceCompatibilityResult(
+    val status: SourceHealthStatus,
+    val reason: String,
+    val httpCode: Int?,
+    val elapsedMs: Long,
+    val finalUrl: String?,
 )
 
 /**
@@ -192,6 +201,123 @@ object SourceResolver {
         val base = normalizedBaseUrl(baseUrl).toHttpUrlOrNull() ?: return value
         return base.resolve(value)?.toString() ?: value
     }
+
+    /**
+     * Semáforo manual de compatibilidad (nunca se ejecuta solo):
+     * VERDE = HTML parseable + señal de media directa; ÁMBAR = estructura OK
+     * pero depende de embed/WebView; ROJO = SPA vacía, bloqueo, error HTTP o
+     * timeout. Usa un cliente acotado y cancelable.
+     */
+    suspend fun probeCompatibility(source: Source): SourceCompatibilityResult =
+        withContext(Dispatchers.IO) {
+            val base = normalizedBaseUrl(source.baseUrl)
+            if (base.isBlank() || !isValidBaseUrl(base)) {
+                return@withContext SourceCompatibilityResult(
+                    status = SourceHealthStatus.RED,
+                    reason = "URL base inválida",
+                    httpCode = null,
+                    elapsedMs = 0L,
+                    finalUrl = null,
+                )
+            }
+            try {
+                val result = HttpClient.compatFetch(base, referer = source.baseUrl)
+                val code = result.httpCode
+                val started = result.elapsedMs
+                if (code == null) {
+                    val rawError = result.error.orEmpty().lowercase(Locale.ROOT)
+                    val timedOut = rawError.contains("timeout") || rawError.contains("timed out")
+                    return@withContext SourceCompatibilityResult(
+                        status = SourceHealthStatus.RED,
+                        reason = if (timedOut) "Tiempo de espera agotado" else "Error de red: ${result.error ?: "sin respuesta"}",
+                        httpCode = null,
+                        elapsedMs = started,
+                        finalUrl = result.finalUrl,
+                    )
+                }
+                if (code !in 200..299) {
+                    val suffix = if (result.blockedHint) " · bloqueo/captcha" else ""
+                    return@withContext SourceCompatibilityResult(
+                        status = SourceHealthStatus.RED,
+                        reason = "HTTP $code$suffix",
+                        httpCode = code,
+                        elapsedMs = started,
+                        finalUrl = result.finalUrl,
+                    )
+                }
+                if (result.blockedHint) {
+                    return@withContext SourceCompatibilityResult(
+                        status = SourceHealthStatus.RED,
+                        reason = "Bloqueo o captcha detectado",
+                        httpCode = code,
+                        elapsedMs = started,
+                        finalUrl = result.finalUrl,
+                    )
+                }
+                val body = result.body.orEmpty()
+                if (body.isBlank()) {
+                    return@withContext SourceCompatibilityResult(
+                        status = SourceHealthStatus.RED,
+                        reason = "Respuesta vacía",
+                        httpCode = code,
+                        elapsedMs = started,
+                        finalUrl = result.finalUrl,
+                    )
+                }
+                val doc = Jsoup.parse(body, result.finalUrl ?: base)
+                val lower = body.lowercase(Locale.ROOT)
+                val scripts = doc.select("script").joinToString("\n") { it.data() }
+                val staticVars = scripts.contains("window.__") ||
+                    scripts.contains("__NEXT_DATA__") ||
+                    scripts.contains("__NUXT__") ||
+                    lower.contains("application/ld+json") ||
+                    Regex("""(?:var|const|let)\s+\w+\s*=""").containsMatchIn(scripts)
+                val links = doc.select("a[href]").size
+                val forms = doc.select("form").size
+                val textLength = doc.body()?.text()?.trim()?.length ?: 0
+                val parseable = links >= 3 || forms > 0 || staticVars || textLength >= 200
+                val mediaRegex = Regex(
+                    """(?i)(?:https?:)?//[^\s"'<>]+\.(?:m3u8|mp4|webm)(?:\?[^\s"'<>]*)?""",
+                )
+                val directMedia = doc.select("video, video source, source[src]").isNotEmpty() ||
+                    mediaRegex.containsMatchIn(body)
+                val spaShell = Regex(
+                    """(?i)<div[^>]+id=["'](?:app|root|__next|__nuxt)["']""",
+                ).containsMatchIn(body)
+                // Un shell SPA con enlaces de navegación sigue siendo vacío si no
+                // trae datos estáticos ni media directa en el HTML recibido.
+                val emptySpa = spaShell && !staticVars && !directMedia
+                val (status, reason) = when {
+                    emptySpa ->
+                        SourceHealthStatus.RED to "SPA vacía sin datos estáticos"
+                    parseable && directMedia ->
+                        SourceHealthStatus.GREEN to "HTML estático con señal de media directa"
+                    parseable ->
+                        SourceHealthStatus.AMBER to "Estructura HTML correcta; requiere embed/WebView"
+                    directMedia ->
+                        SourceHealthStatus.AMBER to "Media directo aislado sin estructura navegable"
+                    else ->
+                        SourceHealthStatus.RED to "HTML sin estructura ni datos extraíbles"
+                }
+                SourceCompatibilityResult(
+                    status = status,
+                    reason = reason,
+                    httpCode = code,
+                    elapsedMs = started,
+                    finalUrl = result.finalUrl,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SourceCompatibilityResult(
+                    status = SourceHealthStatus.RED,
+                    reason = "Error: ${e.message ?: e.javaClass.simpleName}",
+                    httpCode = null,
+                    elapsedMs = 0L,
+                    finalUrl = null,
+                )
+            }
+        }
 
     suspend fun testConnection(source: Source): SourceTestResult = withContext(Dispatchers.IO) {
         val adapter = adapterLabel(source)

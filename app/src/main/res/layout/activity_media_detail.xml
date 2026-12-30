@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/yoru_bg"
+    android:background="?attr/yoruBg"
     android:orientation="vertical">
 
     <LinearLayout
@@ -23,7 +23,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/back"
             android:src="@drawable/ic_arrow_back"
-            app:tint="@color/yoru_text_primary" />
+            app:tint="@color/yoru_nav_icon" />
 
         <TextView
             android:id="@+id/detailHeader"
@@ -33,7 +33,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/yoru_text_primary"
+            android:textColor="@color/yoru_text_csl"
             android:textSize="16sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -44,7 +44,7 @@
         android:layout_width="match_parent"
         android:layout_height="3dp"
         android:indeterminate="true"
-        android:indeterminateTint="@color/yoru_text_primary"
+        android:indeterminateTint="@color/yoru_progress_tint"
         android:visibility="invisible" />
 
     <TextView
@@ -52,7 +52,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:padding="20dp"
-        android:textColor="@color/yoru_error"
+        android:textColor="@color/yoru_error_text"
         android:textSize="14sp"
         android:visibility="gone" />
 
@@ -95,7 +95,7 @@
                     android:layout_marginStart="16dp"
                     android:layout_weight="1"
                     android:lineSpacingMultiplier="1.1"
-                    android:textColor="@color/yoru_text_primary"
+                    android:textColor="@color/yoru_text_csl"
                     android:textSize="21sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -145,7 +145,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:lineSpacingMultiplier="1.2"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="14sp" />
 
             <TextView
@@ -155,7 +155,7 @@
                 android:layout_marginTop="24dp"
                 android:letterSpacing="0.08"
                 android:text="@string/episodes"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="13sp" />
 
             <androidx.recyclerview.widget.RecyclerView
@@ -171,7 +171,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:text="@string/no_episodes"
-                android:textColor="@color/yoru_text_secondary"
+                android:textColor="?attr/yoruTextSecondary"
                 android:textSize="14sp"
                 android:visibility="gone" />
 

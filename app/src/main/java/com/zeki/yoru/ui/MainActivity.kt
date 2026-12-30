@@ -17,7 +17,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -27,6 +27,7 @@ import com.zeki.yoru.core.AppSettings
 import com.zeki.yoru.core.CrashLog
 import com.zeki.yoru.core.ExtractorConfig
 import com.zeki.yoru.core.Source
+import com.zeki.yoru.core.SourceHealthStatus
 import com.zeki.yoru.core.SourceResolver
 import com.zeki.yoru.core.SourceStorage
 import com.zeki.yoru.core.TaxonomyStorage
@@ -34,7 +35,10 @@ import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ActivityMainBinding
 import com.zeki.yoru.databinding.DialogSourceBinding
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
@@ -45,6 +49,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: SourceAdapter
     private var sourceDialog: AlertDialog? = null
     private var deleteDialog: AlertDialog? = null
+    private var refreshJob: Job? = null
     private var appliedThemeSignature: String = ""
     private val themeListener = AppSettings.ThemeChangeListener {
         if (::binding.isInitialized) {
@@ -58,6 +63,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        YoruTheme.applySystemBars(this, YoruTheme.palette(this).background)
 
         storage = SourceStorage(this)
         taxonomyStorage = TaxonomyStorage(this)
@@ -116,14 +122,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshSources() {
-        val sources = storage.getSources()
-        adapter.submitList(sources)
-        if (sources.isEmpty()) {
-            binding.emptyState.fadeIn()
-        } else {
-            binding.emptyState.fadeOut()
+        if (!::binding.isInitialized) return
+        refreshJob?.cancel()
+        refreshJob = lifecycleScope.launch {
+            val sources = withContext(Dispatchers.IO) { storage.getSources() }
+            if (isFinishing || isDestroyed || !::binding.isInitialized) return@launch
+            adapter.submitList(sources)
+            binding.emptyState.isVisible = sources.isEmpty()
+            if (sources.isEmpty()) binding.emptyState.alpha = 1f
         }
     }
+
+    private fun healthLabel(status: SourceHealthStatus): String = getString(
+        when (status) {
+            SourceHealthStatus.UNTESTED -> R.string.source_health_untested
+            SourceHealthStatus.GREEN -> R.string.source_health_green
+            SourceHealthStatus.AMBER -> R.string.source_health_amber
+            SourceHealthStatus.RED -> R.string.source_health_red
+        },
+    )
+
+    private fun healthColor(status: SourceHealthStatus): Int =
+        YoruTheme.healthColor(YoruTheme.palette(this), status)
 
     /**
      * Nunca deja escapar una excepción al pulsar "Añadir fuente": si el
@@ -165,6 +185,26 @@ class MainActivity : AppCompatActivity() {
         dialogBinding.baseUrlInput.setText(existing?.baseUrl.orEmpty())
         dialogBinding.searchTemplateInput.setText(existing?.searchPathTemplate.orEmpty())
         val config = existing?.extractorConfig ?: ExtractorConfig()
+        var pendingHealthStatus = existing?.healthStatus ?: SourceHealthStatus.UNTESTED
+        var pendingHealthReason = existing?.healthReason.orEmpty()
+        var pendingHealthCheckedAt = existing?.healthCheckedAt ?: 0L
+        fun renderCompatStatus() {
+            val label = healthLabel(pendingHealthStatus)
+            val detail = pendingHealthReason.ifBlank {
+                if (pendingHealthStatus == SourceHealthStatus.UNTESTED) {
+                    getString(R.string.source_health_never_checked)
+                } else {
+                    getString(R.string.source_health_unknown)
+                }
+            }
+            dialogBinding.compatStatus.text = getString(
+                R.string.source_health_line_format,
+                label,
+                detail,
+            )
+            dialogBinding.compatStatus.setTextColor(healthColor(pendingHealthStatus))
+        }
+        renderCompatStatus()
         dialogBinding.resultSelectorInput.setText(config.resultSelector)
         dialogBinding.episodeSelectorInput.setText(config.episodeSelector)
         dialogBinding.serverSelectorInput.setText(config.serverSelector)
@@ -272,6 +312,8 @@ class MainActivity : AppCompatActivity() {
         dialogBinding.searchTemplateInput.doAfterTextChanged(previewWatcher)
         updatePreview()
 
+        var testJob: Job? = null
+        var compatJob: Job? = null
         dialogBinding.testButton.setOnClickListener {
             val candidate = candidateSource()
             val rawTemplate = dialogBinding.searchTemplateInput.text?.toString().orEmpty()
@@ -294,7 +336,8 @@ class MainActivity : AppCompatActivity() {
             dialogBinding.testButton.text = getString(R.string.source_testing)
             dialogBinding.testResult.visibility = View.VISIBLE
             dialogBinding.testResult.text = getString(R.string.source_testing)
-            lifecycleScope.launch {
+            testJob?.cancel()
+            testJob = lifecycleScope.launch {
                 try {
                     val result = SourceResolver.testConnection(candidate)
                     if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
@@ -337,6 +380,59 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Semáforo manual: solo corre al pulsar este botón; nunca al escribir/guardar
+        // y nunca abre WebView.
+        dialogBinding.compatButton.setOnClickListener {
+            val candidate = candidateSource()
+            if (!SourceResolver.isValidBaseUrl(candidate.baseUrl)) {
+                dialogBinding.baseUrlInputLayout.error =
+                    getString(R.string.error_base_url_invalid)
+                return@setOnClickListener
+            }
+            dialogBinding.baseUrlInputLayout.error = null
+            dialogBinding.compatButton.isEnabled = false
+            dialogBinding.compatButton.text = getString(R.string.source_checking_compatibility)
+            dialogBinding.compatStatus.text = getString(R.string.source_checking_compatibility)
+            dialogBinding.compatStatus.setTextColor(healthColor(SourceHealthStatus.UNTESTED))
+            compatJob?.cancel()
+            compatJob = lifecycleScope.launch {
+                try {
+                    val result = SourceResolver.probeCompatibility(candidate)
+                    if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
+                    val checkedAt = System.currentTimeMillis()
+                    pendingHealthStatus = result.status
+                    pendingHealthReason = result.reason
+                    pendingHealthCheckedAt = checkedAt
+                    dialogBinding.compatButton.isEnabled = true
+                    dialogBinding.compatButton.text = getString(R.string.source_check_compatibility)
+                    renderCompatStatus()
+                    if (existing != null) {
+                        withContext(Dispatchers.IO) {
+                            storage.updateHealth(
+                                existing.id,
+                                result.status,
+                                result.reason,
+                                checkedAt,
+                            )
+                        }
+                        refreshSources()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Prueba de compatibilidad falló inesperadamente", e)
+                    CrashLog.recordCaught(this@MainActivity, e)
+                    if (!dialog.isShowing || isFinishing || isDestroyed) return@launch
+                    dialogBinding.compatButton.isEnabled = true
+                    dialogBinding.compatButton.text = getString(R.string.source_check_compatibility)
+                    pendingHealthStatus = SourceHealthStatus.RED
+                    pendingHealthReason = getString(R.string.source_dialog_error)
+                    pendingHealthCheckedAt = System.currentTimeMillis()
+                    renderCompatStatus()
+                }
+            }
+        }
+
         dialog.setOnShowListener {
             runCatching { dialog.animateIn() }
             dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
@@ -371,11 +467,18 @@ class MainActivity : AppCompatActivity() {
                             dialogBinding.episodeTemplateInput.text?.toString().orEmpty(),
                         ),
                     ),
+                    healthStatus = pendingHealthStatus,
+                    healthReason = pendingHealthReason,
+                    healthCheckedAt = pendingHealthCheckedAt,
                 )
                 if (saved) dialog.dismiss()
             }
         }
         dialog.setOnDismissListener {
+            testJob?.cancel()
+            testJob = null
+            compatJob?.cancel()
+            compatJob = null
             if (sourceDialog === dialog) sourceDialog = null
         }
         sourceDialog = dialog
@@ -391,13 +494,14 @@ class MainActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
         val context = this
+        val palette = YoruTheme.palette(this)
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(8), dp(24), dp(4))
         }
         val notice = TextView(context).apply {
             text = getString(R.string.source_dialog_fallback_notice)
-            setTextColor(ContextCompat.getColor(context, R.color.yoru_text_secondary))
+            setTextColor(palette.textSecondary)
             textSize = 12f
         }
         container.addView(
@@ -414,8 +518,8 @@ class MainActivity : AppCompatActivity() {
                 setText(initial)
                 setSingleLine(true)
                 this.inputType = inputType
-                setTextColor(ContextCompat.getColor(context, R.color.yoru_text_primary))
-                setHintTextColor(ContextCompat.getColor(context, R.color.yoru_text_secondary))
+                setTextColor(palette.textPrimary)
+                setHintTextColor(palette.textSecondary)
                 setBackgroundResource(R.drawable.bg_search_input)
                 setPadding(dp(14), dp(10), dp(14), dp(10))
             }
@@ -497,6 +601,9 @@ class MainActivity : AppCompatActivity() {
         rawBaseUrl: String,
         rawTemplate: String,
         config: ExtractorConfig,
+        healthStatus: SourceHealthStatus = existing?.healthStatus ?: SourceHealthStatus.UNTESTED,
+        healthReason: String = existing?.healthReason.orEmpty(),
+        healthCheckedAt: Long = existing?.healthCheckedAt ?: 0L,
     ): Boolean {
         return try {
             val baseUrl = SourceResolver.normalizedBaseUrl(rawBaseUrl)
@@ -507,6 +614,9 @@ class MainActivity : AppCompatActivity() {
                     baseUrl = baseUrl,
                     adapterId = it.adapterId,
                     extractorConfig = config,
+                    healthStatus = healthStatus,
+                    healthReason = healthReason,
+                    healthCheckedAt = healthCheckedAt,
                 )
             } ?: Source(
                 id = UUID.randomUUID().toString(),
@@ -514,6 +624,9 @@ class MainActivity : AppCompatActivity() {
                 baseUrl = baseUrl,
                 searchPathTemplate = templateInput,
                 extractorConfig = config,
+                healthStatus = healthStatus,
+                healthReason = healthReason,
+                healthCheckedAt = healthCheckedAt,
             )
             val resolvedTemplate = templateInput.ifBlank {
                 SourceResolver.defaultSearchTemplate(draft)

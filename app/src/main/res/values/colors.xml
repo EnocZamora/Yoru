@@ -1,19 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="yoru_bg">#0B0B0D</color>
-    <color name="yoru_surface">#17171A</color>
-    <color name="yoru_border">#2A2A2F</color>
-    <color name="yoru_text_primary">#F3ECE1</color>
-    <color name="yoru_text_secondary">#9A9AA2</color>
-    <color name="yoru_error">#E57373</color>
-    <color name="yoru_overlay">#CC0B0B0D</color>
-    <color name="yoru_notice_bg">#E617171A</color>
-    <color name="yoru_accent_yoru">#D8A657</color>
-    <color name="yoru_on_accent_yoru">#0B0B0D</color>
-    <color name="yoru_accent_amber">#E8B86D</color>
-    <color name="yoru_on_accent_amber">#1B1A18</color>
-    <color name="yoru_accent_jade">#7FB7A4</color>
-    <color name="yoru_on_accent_jade">#0B0B0D</color>
-    <color name="yoru_player_scrim">#990B0B0D</color>
+    <!-- Yoru Jade (oscuro OLED) -->
+    <color name="jade_bg">#080A09</color>
+    <color name="jade_surface">#101512</color>
+    <color name="jade_elevated">#17201B</color>
+    <color name="jade_border">#24312A</color>
+    <color name="jade_text_primary">#F1F6F3</color>
+    <color name="jade_text_secondary">#A3B5AC</color>
+    <color name="jade_disabled_text">#6F8078</color>
+    <color name="jade_accent">#2EE59D</color>
+    <color name="jade_on_accent">#05130C</color>
+    <color name="jade_accent_pressed">#25C284</color>
+    <color name="jade_error">#FF6B6B</color>
+    <color name="jade_overlay">#CC080A09</color>
+    <color name="jade_notice_bg">#F2101512</color>
+    <color name="jade_player_scrim">#99080A09</color>
+    <color name="jade_health_green">#4ADE80</color>
+    <color name="jade_health_amber">#FBBF24</color>
+    <color name="jade_health_red">#F87171</color>
+    <color name="jade_health_gray">#9CA3AF</color>
+
+    <!-- Kintsugi Ember (oscuro cálido) -->
+    <color name="ember_bg">#0C0908</color>
+    <color name="ember_surface">#171210</color>
+    <color name="ember_elevated">#221B18</color>
+    <color name="ember_border">#352A24</color>
+    <color name="ember_text_primary">#F7F1EC</color>
+    <color name="ember_text_secondary">#B8A89E</color>
+    <color name="ember_disabled_text">#7D6E66</color>
+    <color name="ember_accent">#FF9E44</color>
+    <color name="ember_on_accent">#1B0D03</color>
+    <color name="ember_accent_pressed">#E0862F</color>
+    <color name="ember_error">#FF7A6B</color>
+    <color name="ember_overlay">#CC0C0908</color>
+    <color name="ember_notice_bg">#F2171210</color>
+    <color name="ember_player_scrim">#990C0908</color>
+    <color name="ember_health_green">#4ADE80</color>
+    <color name="ember_health_amber">#FBBF24</color>
+    <color name="ember_health_red">#F87171</color>
+    <color name="ember_health_gray">#9CA3AF</color>
+
+    <!-- Papel / Tinta (claro editorial) -->
+    <color name="papel_bg">#F4F2EC</color>
+    <color name="papel_surface">#EAE6DC</color>
+    <color name="papel_elevated">#E0DBD0</color>
+    <color name="papel_border">#C9C3B5</color>
+    <color name="papel_text_primary">#16181A</color>
+    <color name="papel_text_secondary">#4A5157</color>
+    <color name="papel_disabled_text">#7B8288</color>
+    <color name="papel_accent">#1F5E5B</color>
+    <color name="papel_on_accent">#F4F2EC</color>
+    <color name="papel_accent_pressed">#174744</color>
+    <color name="papel_error">#B3261E</color>
+    <color name="papel_overlay">#D9F4F2EC</color>
+    <color name="papel_notice_bg">#F2EAE6DC</color>
+    <color name="papel_player_scrim">#990C0908</color>
+    <color name="papel_health_green">#1B7F3B</color>
+    <color name="papel_health_amber">#8A5A00</color>
+    <color name="papel_health_red">#B3261E</color>
+    <color name="papel_health_gray">#5F6B74</color>
+
     <color name="yoru_media_black">#000000</color>
 </resources>

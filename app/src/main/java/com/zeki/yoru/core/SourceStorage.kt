@@ -73,7 +73,25 @@ class SourceStorage(context: Context) {
         }
     }
 
-    /** Limpia detailTemplate/episodeTemplate de todas las fuentes sin tocar otros campos. */
+    /** Persiste el resultado de la comprobación manual de compatibilidad de una fuente. */
+    @Synchronized
+    fun updateHealth(
+        id: String,
+        status: SourceHealthStatus,
+        reason: String,
+        checkedAt: Long = System.currentTimeMillis(),
+    ) {
+        val current = getSources().toMutableList()
+        val index = current.indexOfFirst { it.id == id }
+        if (index < 0) return
+        current[index] = current[index].copy(
+            healthStatus = status,
+            healthReason = reason.trim().take(240),
+            healthCheckedAt = checkedAt,
+        )
+        saveSources(current)
+    }
+
     @Synchronized
     fun clearOptionalTemplates(): Int {
         val current = getSources()
@@ -114,6 +132,9 @@ class SourceStorage(context: Context) {
         put(KEY_ENABLED, enabled)
         put(KEY_ADAPTER_ID, adapterId)
         put(KEY_EXTRACTOR_CONFIG, extractorConfig.toJson())
+        put(KEY_HEALTH_STATUS, healthStatus.storageValue)
+        put(KEY_HEALTH_REASON, healthReason)
+        put(KEY_HEALTH_CHECKED_AT, healthCheckedAt)
     }
 
     private fun JSONObject.toSourceOrNull(): Source? {
@@ -133,6 +154,9 @@ class SourceStorage(context: Context) {
             adapterId = adapter,
             extractorConfig = optJSONObject(KEY_EXTRACTOR_CONFIG)?.toExtractorConfigOrEmpty()
                 ?: ExtractorConfig(),
+            healthStatus = SourceHealthStatus.fromStorage(optString(KEY_HEALTH_STATUS, null)),
+            healthReason = optString(KEY_HEALTH_REASON, ""),
+            healthCheckedAt = optLong(KEY_HEALTH_CHECKED_AT, 0L),
         )
     }
 
@@ -174,7 +198,11 @@ class SourceStorage(context: Context) {
         const val KEY_SOURCES = "sources"
         const val KEY_VERSION = "version"
         const val KEY_ITEMS = "sources"
-        const val SCHEMA_VERSION = 3
+        const val SCHEMA_VERSION = 4
+
+        const val KEY_HEALTH_STATUS = "healthStatus"
+        const val KEY_HEALTH_REASON = "healthReason"
+        const val KEY_HEALTH_CHECKED_AT = "healthCheckedAt"
 
         const val KEY_ID = "id"
         const val KEY_NAME = "name"

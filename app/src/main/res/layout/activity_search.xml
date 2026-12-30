@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/yoru_bg"
+    android:background="?attr/yoruBg"
     android:orientation="vertical">
 
     <LinearLayout
@@ -30,8 +30,8 @@
             android:paddingStart="14dp"
             android:paddingEnd="14dp"
             android:singleLine="true"
-            android:textColor="@color/yoru_text_primary"
-            android:textColorHint="@color/yoru_text_secondary"
+            android:textColor="@color/yoru_text_csl"
+            android:textColorHint="@color/yoru_field_hint"
             android:textSize="15sp" />
 
         <ImageButton
@@ -42,7 +42,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/search"
             android:src="@android:drawable/ic_menu_search"
-            app:tint="@color/yoru_text_primary" />
+            app:tint="@color/yoru_nav_icon" />
     </LinearLayout>
 
     <LinearLayout
@@ -60,7 +60,7 @@
             android:paddingTop="2dp"
             android:paddingEnd="20dp"
             android:text="@string/catalog_section"
-            android:textColor="@color/yoru_text_secondary"
+            android:textColor="?attr/yoruTextSecondary"
             android:textSize="11sp" />
 
         <LinearLayout
@@ -81,7 +81,7 @@
         android:maxLines="1"
         android:paddingStart="20dp"
         android:paddingEnd="20dp"
-        android:textColor="@color/yoru_text_secondary"
+        android:textColor="?attr/yoruTextSecondary"
         android:textSize="11sp"
         android:visibility="gone" />
 
@@ -91,7 +91,7 @@
         android:layout_width="match_parent"
         android:layout_height="3dp"
         android:indeterminate="true"
-        android:indeterminateTint="@color/yoru_text_primary"
+        android:indeterminateTint="@color/yoru_progress_tint"
         android:visibility="invisible" />
 
     <FrameLayout
@@ -118,7 +118,7 @@
             android:layout_marginEnd="32dp"
             android:gravity="center"
             android:text="@string/no_results"
-            android:textColor="@color/yoru_text_secondary"
+            android:textColor="?attr/yoruTextSecondary"
             android:textSize="14sp"
             android:visibility="gone" />
 
@@ -131,7 +131,7 @@
             android:layout_marginEnd="28dp"
             android:gravity="center"
             android:lineSpacingMultiplier="1.15"
-            android:textColor="@color/yoru_error"
+            android:textColor="@color/yoru_error_text"
             android:textSize="13sp"
             android:visibility="gone" />
 
@@ -139,7 +139,7 @@
             android:id="@+id/suggestionsRecyclerView"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@color/yoru_bg"
+            android:background="?attr/yoruBg"
             android:clickable="true"
             android:clipToPadding="false"
             android:focusable="true"

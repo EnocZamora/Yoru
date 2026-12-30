@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/yoru_bg">
+    android:background="?attr/yoruBg">
 
     <androidx.media3.ui.PlayerView
         android:id="@+id/playerView"
@@ -11,21 +11,21 @@
         android:layout_height="match_parent"
         app:resize_mode="fit"
         app:show_buffering="when_playing"
-        app:shutter_background_color="@color/yoru_bg"
+        app:shutter_background_color="?attr/yoruBg"
         app:use_controller="true" />
 
     <TextView
         android:id="@+id/playerTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/yoru_player_scrim"
+        android:background="?attr/yoruPlayerScrim"
         android:ellipsize="end"
         android:maxLines="1"
         android:paddingStart="16dp"
         android:paddingTop="8dp"
         android:paddingEnd="16dp"
         android:paddingBottom="8dp"
-        android:textColor="@color/yoru_text_primary"
+        android:textColor="?attr/yoruTextPrimary"
         android:textSize="14sp"
         android:visibility="gone" />
 
@@ -37,7 +37,7 @@
         android:layout_marginStart="24dp"
         android:layout_marginEnd="24dp"
         android:gravity="center"
-        android:textColor="@color/yoru_error"
+        android:textColor="?attr/yoruError"
         android:textSize="14sp"
         android:visibility="gone" />
 

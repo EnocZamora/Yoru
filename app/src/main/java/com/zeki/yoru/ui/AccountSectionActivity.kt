@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -17,6 +18,13 @@ import com.zeki.yoru.core.SearchHistoryStorage
 import com.zeki.yoru.core.ViewingOrigin
 import com.zeki.yoru.core.YoruTheme
 import com.zeki.yoru.databinding.ActivityAccountSectionBinding
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 enum class AccountSection(
@@ -49,6 +57,7 @@ class AccountSectionActivity : AppCompatActivity() {
     private val searchHistoryStorage by lazy { SearchHistoryStorage(this) }
     private lateinit var adapter: AccountListAdapter
     private var section: AccountSection = AccountSection.FAVORITES
+    private var refreshJob: Job? = null
     private var reloadCoversOnResume = false
     private var appliedThemeSignature: String = ""
     private val themeListener = AppSettings.ThemeChangeListener {
@@ -64,6 +73,7 @@ class AccountSectionActivity : AppCompatActivity() {
         section = AccountSection.fromKey(intent.getStringExtra(EXTRA_SECTION))
         binding = ActivityAccountSectionBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        YoruTheme.applySystemBars(this, YoruTheme.palette(this).background)
 
         adapter = AccountListAdapter(lifecycleScope)
 
@@ -82,8 +92,7 @@ class AccountSectionActivity : AppCompatActivity() {
                         R.string.clear_viewing_history_title,
                         R.string.clear_viewing_history_message,
                     ) {
-                        historyStorage.clearPlaybackHistory()
-                        refreshSection()
+                        clearInBackground { historyStorage.clearPlaybackHistory() }
                     }
                 }
             }
@@ -95,8 +104,7 @@ class AccountSectionActivity : AppCompatActivity() {
                         R.string.clear_search_history_title,
                         R.string.clear_search_history_message,
                     ) {
-                        searchHistoryStorage.clear()
-                        refreshSection()
+                        clearInBackground { searchHistoryStorage.clear() }
                     }
                 }
             }
@@ -123,43 +131,69 @@ class AccountSectionActivity : AppCompatActivity() {
 
     override fun onStop() {
         AppSettings.removeThemeListener(themeListener)
+        refreshJob?.cancel()
+        refreshJob = null
         if (::adapter.isInitialized) adapter.cancelAllCovers()
         reloadCoversOnResume = true
         super.onStop()
     }
 
     override fun onDestroy() {
+        refreshJob?.cancel()
         if (::adapter.isInitialized) adapter.release()
         super.onDestroy()
     }
 
     private fun refreshSection() {
-        val items = when (section) {
-            AccountSection.FAVORITES -> libraryItems(
-                libraryStorage.getFavorites(),
-                metaRes = R.string.library_badge_favorite,
-            )
-            AccountSection.WATCH_LATER -> libraryItems(
-                libraryStorage.getWatchLater(),
-                metaRes = R.string.library_badge_watch_later,
-            )
-            AccountSection.COMPLETED -> libraryItems(
-                libraryStorage.getCompleted(),
-                metaRes = R.string.library_completed_meta,
-                emphasizedBadge = true,
-            )
-            AccountSection.VIEWING_HISTORY -> viewingHistoryItems()
-            AccountSection.WATCHED -> watchedItems()
-            AccountSection.SEARCH_HISTORY -> searchHistoryItems()
+        if (!::binding.isInitialized) return
+        refreshJob?.cancel()
+        refreshJob = lifecycleScope.launch {
+            val items = withContext(Dispatchers.IO) {
+                currentCoroutineContext().ensureActive()
+                loadSectionItems()
+            }
+            if (isFinishing || isDestroyed || !::binding.isInitialized) return@launch
+            adapter.submitList(items)
+            val empty = items.isEmpty()
+            binding.sectionEmpty.alpha = 1f
+            binding.sectionEmpty.isVisible = empty
+            binding.sectionRecyclerView.isVisible = !empty
         }
-        adapter.submitList(items)
-        val empty = items.isEmpty()
-        if (empty) {
-            binding.sectionEmpty.fadeIn()
-            binding.sectionRecyclerView.visibility = View.GONE
-        } else {
-            binding.sectionEmpty.fadeOut()
-            binding.sectionRecyclerView.visibility = View.VISIBLE
+    }
+
+    private fun loadSectionItems(): List<AccountItem> = when (section) {
+        AccountSection.FAVORITES -> libraryItems(
+            libraryStorage.getFavorites(),
+            metaRes = R.string.library_badge_favorite,
+        )
+        AccountSection.WATCH_LATER -> libraryItems(
+            libraryStorage.getWatchLater(),
+            metaRes = R.string.library_badge_watch_later,
+        )
+        AccountSection.COMPLETED -> libraryItems(
+            libraryStorage.getCompleted(),
+            metaRes = R.string.library_completed_meta,
+            emphasizedBadge = true,
+        )
+        AccountSection.VIEWING_HISTORY -> viewingHistoryItems()
+        AccountSection.WATCHED -> watchedItems()
+        AccountSection.SEARCH_HISTORY -> searchHistoryItems()
+    }
+
+    private fun clearInBackground(action: () -> Unit) {
+        refreshJob?.cancel()
+        refreshJob = lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    currentCoroutineContext().ensureActive()
+                    action()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            }
+            refreshJob = null
+            if (isFinishing || isDestroyed || !::binding.isInitialized) return@launch
+            refreshSection()
         }
     }
 
